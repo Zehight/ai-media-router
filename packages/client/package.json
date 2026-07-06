@@ -1,13 +1,13 @@
 {
   "name": "@miragari/ai-media-router-client",
-  "version": "0.2.1",
-  "description": "Client runtime for AI Media Router and multi-provider media generation workflows.",
+  "version": "0.2.2",
+  "description": "Client runtime for multi-provider AI media generation, async jobs, batching, profiles, and normalized outputs.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "license": "MIT",
   "author": "Zehight",
-  "homepage": "https://github.com/Zehight/ai-media-router#readme",
+  "homepage": "https://zehight.github.io/ai-media-router/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Zehight/ai-media-router.git",
@@ -27,8 +27,15 @@
     "ai",
     "multimodal",
     "multi-provider",
+    "unified-api",
+    "media-generation",
+    "async-jobs",
+    "provider-routing",
     "image-generation",
-    "video-generation"
+    "video-generation",
+    "text-to-image",
+    "image-to-video",
+    "typescript-sdk"
   ],
   "files": [
     "dist",

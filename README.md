@@ -7,15 +7,29 @@
 
 [中文文档](./README.zh-CN.md) · [Docs](./docs/en/getting-started.md) · [Provider Guide](./packages/providers/README.md) · [GitHub Pages](https://zehight.github.io/ai-media-router/)
 
-AI Media Router is a unified TypeScript SDK for multi-provider AI image, video, audio, and 3D generation behind one stable API.
+Use one TypeScript API for OpenAI image generation, Gemini image models, Qwen/Wan video, Volcengine Doubao/Seedance, HappyHorse, and your own media providers.
 
-## Why AI Media Router
+AI Media Router is for product teams that do not want image and video generation logic scattered across provider SDKs, webhook formats, polling loops, size rules, and result shapes.
 
-- One request model across multiple AI media providers
-- Clear separation between stable cross-provider parameters and provider-specific knobs
-- Stateless async job lifecycle with normalized results
-- Provider plugin architecture for built-in adapters and custom integrations
-- Monorepo packages that stay small and composable
+## Why Install It
+
+- Switch providers without rewriting your business layer
+- Run sync image APIs and async video jobs through one lifecycle
+- Normalize dimensions, count splitting, polling, cancellation, and output assets
+- Keep stable cross-provider fields in `input` / `options` and native knobs in `providerOptions`
+- Add private or regional providers with the same plugin contract used by the built-ins
+
+## Built-in Providers
+
+| Provider | Built-in models | Best fit today |
+| --- | --- | --- |
+| OpenAI | `gpt-image-1`, `gpt-image-2`, `sora-2` | image generation/editing and OpenAI video jobs |
+| Google | Gemini image models | Gemini image generation with references |
+| Qwen / Wan | Qwen image models, `wan2.7` | text-to-image, image editing, text/image-to-video |
+| Volcengine Doubao | Seedream and Seedance models | China-region image and video generation workflows |
+| HappyHorse | `happy-horse` | video generation and editing through a custom provider facade |
+
+Audio and 3D request contracts are available for custom providers. The built-in adapters currently focus on image and video workflows.
 
 ## Packages
 
@@ -58,6 +72,54 @@ const result = await client.generateImage({
 })
 
 console.log(result.asset)
+```
+
+## Real Provider Examples
+
+### Qwen image generation
+
+```ts
+const qwen = createMediaRouter({
+  provider: "qwen",
+  providers: {
+    qwen: process.env.DASHSCOPE_API_KEY!,
+  },
+  image: {
+    model: "qwen-image-2.0",
+  },
+})
+
+await qwen.generateImage({
+  prompt: "A clean ecommerce hero image for a white desk lamp",
+  width: 1328,
+  height: 1328,
+  count: 2,
+})
+```
+
+### Wan video generation
+
+```ts
+const video = createMediaRouter({
+  provider: "qwen",
+  providers: {
+    qwen: process.env.DASHSCOPE_API_KEY!,
+  },
+  video: {
+    model: "wan2.7",
+    duration: 5,
+    quality: "high",
+  },
+})
+
+const job = await video.createVideo({
+  prompt: "A slow camera push toward a matte white desk lamp on a walnut table",
+  width: 1280,
+  height: 720,
+})
+
+const result = await video.wait(job)
+console.log(result.assets)
 ```
 
 ## Standard Request Shape

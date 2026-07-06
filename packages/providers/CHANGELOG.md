@@ -1,5 +1,11 @@
 # @miragari/ai-media-router
 
+## 0.2.3
+
+### Patch Changes
+
+- Refresh package metadata, provider positioning, and npm README examples for discoverability.
+
 ## 0.2.2
 
 ### Patch Changes

@@ -7,15 +7,29 @@
 
 [English README](./README.md) · [中文文档入口](./docs/zh-CN/getting-started.md) · [Provider 开发文档](./packages/providers/README.md) · [GitHub Pages](https://zehight.github.io/ai-media-router/)
 
-AI Media Router 是一个统一的 TypeScript SDK，用一套稳定 API 封装多 provider 的图片、视频、音频和 3D 生成能力。
+用一套 TypeScript API 接 OpenAI 图片生成、Gemini 图片模型、Qwen/Wan 视频、火山 Doubao/Seedance、HappyHorse，以及你自己的媒体生成 provider。
 
-## 为什么做它
+AI Media Router 适合不想把图片/视频生成逻辑散落在各家 SDK、webhook、轮询、尺寸规则和结果结构里的产品团队。
 
-- 用统一请求模型接多个 AI 媒体生成平台
-- 把跨平台稳定参数和 provider 私有参数清晰拆开
-- 提供无状态异步任务生命周期和统一结果结构
-- 用插件机制支持内置 provider 和自定义适配层
-- Monorepo 拆分清晰，既可整包使用，也可分层接入
+## 为什么装它
+
+- 换 provider 时不用重写业务层
+- 同一套生命周期覆盖同步图片 API 和异步视频任务
+- 统一尺寸、批量拆分、轮询、取消和输出资产结构
+- 跨 provider 稳定字段放在 `input` / `options`，原生私有参数放在 `providerOptions`
+- 可以用和内置 provider 相同的插件合约接入私有或区域 provider
+
+## 内置 Provider
+
+| Provider | 内置模型 | 当前最适合 |
+| --- | --- | --- |
+| OpenAI | `gpt-image-1`、`gpt-image-2`、`sora-2` | 图片生成/编辑和 OpenAI 视频任务 |
+| Google | Gemini 图片模型 | Gemini 图片生成和参考图生成 |
+| Qwen / Wan | Qwen 图片模型、`wan2.7` | 文生图、图片编辑、文/图生视频 |
+| 火山 Doubao | Seedream、Seedance 模型 | 国内区域图片和视频生成工作流 |
+| HappyHorse | `happy-horse` | 通过自定义 provider facade 进行视频生成和编辑 |
+
+音频和 3D 的请求合约已经可用于自定义 provider。当前内置适配主要聚焦图片和视频工作流。
 
 ## 包结构
 
@@ -58,6 +72,54 @@ const result = await client.generateImage({
 })
 
 console.log(result.asset)
+```
+
+## 真实 Provider 示例
+
+### Qwen 文生图
+
+```ts
+const qwen = createMediaRouter({
+  provider: "qwen",
+  providers: {
+    qwen: process.env.DASHSCOPE_API_KEY!,
+  },
+  image: {
+    model: "qwen-image-2.0",
+  },
+})
+
+await qwen.generateImage({
+  prompt: "一张白色台灯的电商主图，干净背景",
+  width: 1328,
+  height: 1328,
+  count: 2,
+})
+```
+
+### Wan 视频生成
+
+```ts
+const video = createMediaRouter({
+  provider: "qwen",
+  providers: {
+    qwen: process.env.DASHSCOPE_API_KEY!,
+  },
+  video: {
+    model: "wan2.7",
+    duration: 5,
+    quality: "high",
+  },
+})
+
+const job = await video.createVideo({
+  prompt: "镜头缓慢推向一盏放在胡桃木桌面的哑光白色台灯",
+  width: 1280,
+  height: 720,
+})
+
+const result = await video.wait(job)
+console.log(result.assets)
 ```
 
 ## 统一参数模型

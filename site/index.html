@@ -6,7 +6,7 @@
     <title>AI Media Router</title>
     <meta
       name="description"
-      content="A TypeScript-first router SDK for image, video, audio, and 3D generation providers."
+      content="One TypeScript API for OpenAI, Gemini, Qwen/Wan, Volcengine Doubao/Seedance, HappyHorse, and custom AI media providers."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,16 +30,16 @@
 
       <main>
         <section class="hero">
-          <p class="eyebrow">TypeScript-first media generation routing</p>
-          <h1>One stable SDK across image, video, audio, and 3D providers.</h1>
+          <p class="eyebrow">OpenAI · Gemini · Qwen · Doubao · HappyHorse</p>
+          <h1>One API for image and video generation providers.</h1>
           <p class="lede">
-            AI Media Router normalizes provider requests, dimensions, async jobs,
-            batching, and result shapes so product teams can ship faster
-            without rewriting every integration from scratch.
+            AI Media Router normalizes provider requests, dimensions, async
+            jobs, batching, and result shapes so product teams can switch media
+            generation providers without rewriting the business layer.
           </p>
           <div class="hero-actions">
             <a class="button primary" href="https://github.com/Zehight/ai-media-router">Open Repository</a>
-            <a class="button secondary" href="../README.md">Read English README</a>
+            <a class="button secondary" href="https://github.com/Zehight/ai-media-router#readme">Read README</a>
           </div>
         </section>
 
@@ -49,11 +49,11 @@
             <pre><code>npm install @miragari/ai-media-router</code></pre>
           </article>
           <article class="card">
-            <span class="label">Packages</span>
+            <span class="label">Providers</span>
             <ul class="compact-list">
-              <li><code>@miragari/ai-media-router-core</code></li>
-              <li><code>@miragari/ai-media-router-client</code></li>
-              <li><code>@miragari/ai-media-router</code></li>
+              <li>OpenAI, Gemini, Qwen / Wan</li>
+              <li>Volcengine Doubao / Seedance</li>
+              <li>HappyHorse and custom adapters</li>
             </ul>
           </article>
           <article class="card">
@@ -110,17 +110,17 @@ const result = await client.generateImage({
         </section>
 
         <section class="doc-links">
-          <a class="doc-card" href="../docs/en/getting-started.md">
+          <a class="doc-card" href="https://github.com/Zehight/ai-media-router/blob/main/docs/en/getting-started.md">
             <span class="label">Guide</span>
             <strong>English documentation</strong>
             <span>Quick start, structure, and release notes</span>
           </a>
-          <a class="doc-card" href="../docs/zh-CN/getting-started.md">
+          <a class="doc-card" href="https://github.com/Zehight/ai-media-router/blob/main/docs/zh-CN/getting-started.md">
             <span class="label">文档</span>
             <strong>中文文档</strong>
             <span>快速开始、发布流程与仓库结构说明</span>
           </a>
-          <a class="doc-card" href="../packages/providers/README.md">
+          <a class="doc-card" href="https://github.com/Zehight/ai-media-router/blob/main/packages/providers/README.md">
             <span class="label">Providers</span>
             <strong>Provider authoring guide</strong>
             <span>HTTP provider patterns and toolkit usage</span>

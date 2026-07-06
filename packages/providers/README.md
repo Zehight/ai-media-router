@@ -1,7 +1,11 @@
 # @miragari/ai-media-router
 
-Built-in MediaRouter providers plus the `createMediaRouter()` convenience
-factory.
+One TypeScript API for OpenAI image generation, Gemini image models, Qwen/Wan
+video, Volcengine Doubao/Seedance, HappyHorse, and custom media providers.
+
+Use this package when your product needs image or video generation across more
+than one provider and you do not want provider SDK details leaking into your
+business layer.
 
 ## Install
 
@@ -13,7 +17,71 @@ npm install @miragari/ai-media-router
 
 - you want the quickest entrypoint for app integration
 - you need built-in OpenAI, Google, Qwen, HappyHorse, or Volcengine adapters
+- you need both sync image calls and async video jobs behind one lifecycle
+- you want stable request fields with provider-native escape hatches
 - you also want provider authoring helpers such as `defineHttpProvider()`
+
+## Built-in providers
+
+| Provider | Built-in models | Best fit today |
+| --- | --- | --- |
+| OpenAI | `gpt-image-1`, `gpt-image-2`, `sora-2` | image generation/editing and OpenAI video jobs |
+| Google | Gemini image models | Gemini image generation with references |
+| Qwen / Wan | Qwen image models, `wan2.7` | text-to-image, image editing, text/image-to-video |
+| Volcengine Doubao | Seedream and Seedance models | China-region image and video generation workflows |
+| HappyHorse | `happy-horse` | video generation and editing through a custom provider facade |
+
+Audio and 3D request contracts are available for custom providers. The built-in
+adapters currently focus on image and video workflows.
+
+## Quick start
+
+```ts
+import { createMediaRouter } from "@miragari/ai-media-router"
+
+const client = createMediaRouter({
+  provider: "openai",
+  providers: {
+    openai: process.env.OPENAI_API_KEY!,
+  },
+  image: {
+    model: "gpt-image-1",
+  },
+})
+
+const result = await client.generateImage({
+  prompt: "A minimal product render of a matte white desk lamp",
+  width: 1024,
+  height: 1024,
+  quality: "high",
+})
+
+console.log(result.asset)
+```
+
+## Wan video example
+
+```ts
+const router = createMediaRouter({
+  provider: "qwen",
+  providers: {
+    qwen: process.env.DASHSCOPE_API_KEY!,
+  },
+  video: {
+    model: "wan2.7",
+    duration: 5,
+  },
+})
+
+const job = await router.createVideo({
+  prompt: "A slow camera push toward a matte white desk lamp on a walnut table",
+  width: 1280,
+  height: 720,
+})
+
+const result = await router.wait(job)
+console.log(result.assets)
+```
 
 ## Repository docs
 

@@ -6,7 +6,7 @@
     <title>AI Media Router</title>
     <meta
       name="description"
-      content="一个统一封装图片、视频、音频和 3D 生成 provider 的 TypeScript SDK。"
+      content="用一套 TypeScript API 接 OpenAI、Gemini、Qwen/Wan、火山 Doubao/Seedance、HappyHorse 和自定义 AI 媒体生成 provider。"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -30,15 +30,15 @@
 
       <main>
         <section class="hero">
-          <p class="eyebrow">多媒体生成路由 SDK</p>
-          <h1>用一套稳定接口，接图片、视频、音频和 3D provider。</h1>
+          <p class="eyebrow">OpenAI · Gemini · Qwen · Doubao · HappyHorse</p>
+          <h1>一套 API 接图片和视频生成 provider。</h1>
           <p class="lede">
             AI Media Router 统一请求模型、尺寸系统、异步任务、批量拆分和输出结构，
-            让产品团队不必为每个 provider 反复重写一套接入逻辑。
+            让产品团队切换媒体生成 provider 时不用重写业务层。
           </p>
           <div class="hero-actions">
             <a class="button primary" href="https://github.com/Zehight/ai-media-router">查看仓库</a>
-            <a class="button secondary" href="../README.zh-CN.md">阅读中文 README</a>
+            <a class="button secondary" href="https://github.com/Zehight/ai-media-router/blob/main/README.zh-CN.md">阅读中文 README</a>
           </div>
         </section>
 
@@ -48,11 +48,11 @@
             <pre><code>npm install @miragari/ai-media-router</code></pre>
           </article>
           <article class="card">
-            <span class="label">包</span>
+            <span class="label">Provider</span>
             <ul class="compact-list">
-              <li><code>@miragari/ai-media-router-core</code></li>
-              <li><code>@miragari/ai-media-router-client</code></li>
-              <li><code>@miragari/ai-media-router</code></li>
+              <li>OpenAI、Gemini、Qwen / Wan</li>
+              <li>火山 Doubao / Seedance</li>
+              <li>HappyHorse 和自定义适配</li>
             </ul>
           </article>
           <article class="card">
@@ -109,17 +109,17 @@ const result = await client.generateImage({
         </section>
 
         <section class="doc-links">
-          <a class="doc-card" href="../docs/zh-CN/getting-started.md">
+          <a class="doc-card" href="https://github.com/Zehight/ai-media-router/blob/main/docs/zh-CN/getting-started.md">
             <span class="label">文档</span>
             <strong>中文文档</strong>
             <span>快速开始、目录结构和发布说明</span>
           </a>
-          <a class="doc-card" href="../docs/en/getting-started.md">
+          <a class="doc-card" href="https://github.com/Zehight/ai-media-router/blob/main/docs/en/getting-started.md">
             <span class="label">Guide</span>
             <strong>English documentation</strong>
             <span>Quick start, structure, and release notes</span>
           </a>
-          <a class="doc-card" href="../packages/providers/README.md">
+          <a class="doc-card" href="https://github.com/Zehight/ai-media-router/blob/main/packages/providers/README.md">
             <span class="label">Providers</span>
             <strong>Provider 开发指南</strong>
             <span>HTTP provider 模式与 toolkit 使用说明</span>

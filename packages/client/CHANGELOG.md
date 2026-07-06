@@ -1,5 +1,11 @@
 # @miragari/ai-media-router-client
 
+## 0.2.2
+
+### Patch Changes
+
+- Refresh package metadata and README positioning for router runtime discovery.
+
 ## 0.2.1
 
 ### Patch Changes
