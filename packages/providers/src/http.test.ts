@@ -931,7 +931,7 @@ describe("defineHttpProvider", () => {
         request: {
           path: "/form",
           body: (context) =>
-            new URLSearchParams({ prompt: context.request.input.prompt }),
+            new URLSearchParams({ prompt: context.request.input.prompt ?? "" }),
         },
         output: (response, context) =>
           completed({

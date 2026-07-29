@@ -1,5 +1,11 @@
 # @miragari/ai-media-router
 
+## 0.2.4
+
+### Patch Changes
+
+- Use native provider request formats for OpenAI image edits and Gemini image sizing.
+
 ## 0.2.3
 
 ### Patch Changes

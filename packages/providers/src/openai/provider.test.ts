@@ -94,9 +94,19 @@ describe("openaiProvider", () => {
     const harness = createProviderHarness({
       plugin: openaiProvider,
       provider: "openaiProxy",
-      responses: [
-        jsonResponse({ data: [{ b64_json: "ZWRpdA==" }] }),
-      ],
+      responses: ({ url }) => {
+        if (url === "https://example.com/source.png") {
+          return rawResponse("source", {
+            headers: { "content-type": "image/png" },
+          })
+        }
+        if (url === "https://example.com/mask.png") {
+          return rawResponse("mask", {
+            headers: { "content-type": "image/png" },
+          })
+        }
+        return jsonResponse({ data: [{ b64_json: "ZWRpdA==" }] })
+      },
     })
 
     const output = await openaiProvider.driver.create(
@@ -117,18 +127,29 @@ describe("openaiProvider", () => {
     )
 
     expect(output.kind).toBe("completed")
-    expect(harness.calls[0]?.url).toBe("https://api.openai.com/v1/images/edits")
-    expect(jsonBody(harness.calls[0])).toMatchObject({
-      model: "gpt-image-1",
-      prompt: "change the label",
-      images: [
-        { image_url: "https://example.com/source.png" },
-        { image_url: "data:image/png;base64,cmVm" },
-      ],
-      mask: { image_url: "https://example.com/mask.png" },
-      n: 1,
-      output_format: "png",
+    expect(harness.calls.map((call) => call.url)).toEqual([
+      "https://example.com/source.png",
+      "https://example.com/mask.png",
+      "https://api.openai.com/v1/images/edits",
+    ])
+    const editCall = harness.calls[2]
+    expect(editCall?.init.headers).toMatchObject({
+      Authorization: "Bearer secret",
     })
+    expect(editCall?.init.headers).not.toHaveProperty("Content-Type")
+    expect(editCall?.init.body).toBeInstanceOf(FormData)
+    const form = editCall?.init.body as FormData
+    expect(form.get("model")).toBe("gpt-image-1")
+    expect(form.get("prompt")).toBe("change the label")
+    expect(form.get("n")).toBe("1")
+    expect(form.get("output_format")).toBe("png")
+    const images = form.getAll("image[]")
+    expect(images).toHaveLength(2)
+    expect(images[0]).toBeInstanceOf(Blob)
+    expect(images[1]).toBeInstanceOf(Blob)
+    expect(await (images[0] as Blob).text()).toBe("source")
+    expect(await (images[1] as Blob).text()).toBe("ref")
+    expect(await (form.get("mask") as Blob).text()).toBe("mask")
     harness.expectAllResponsesUsed()
   })
 

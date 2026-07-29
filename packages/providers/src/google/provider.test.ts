@@ -69,8 +69,15 @@ describe("googleProvider", () => {
       ],
       generationConfig: {
         responseModalities: ["IMAGE"],
+        imageConfig: {
+          aspectRatio: "1:1",
+          imageSize: "1K",
+        },
       },
     })
+    expect(jsonBody(harness.calls[0])).not.toHaveProperty(
+      "generationConfig.imageConfig.resolution",
+    )
     harness.expectAllResponsesUsed()
   })
 

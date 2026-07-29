@@ -67,7 +67,7 @@ export const googleProvider = defineHttpProvider<GoogleResponse>({
             responseModalities: ["IMAGE"],
             imageConfig: {
               aspectRatio: dimensions?.aspectRatio,
-              resolution: dimensions?.resolutionTier,
+              imageSize: dimensions?.resolutionTier,
             },
           },
           ...context.request.providerOptions,
