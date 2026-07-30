@@ -3,8 +3,9 @@ import type { DimensionCapabilities, ModelDefinition } from "@miragari/ai-media-
 const production = {
   idempotency: { supported: false },
   cancellation: true,
-  usage: "requested",
+  usage: "provider-or-requested",
   outputUrlExpiry: "unknown",
+  tracing: { callerRequestId: false, providerRequestId: "both" },
 } satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
 
 const videoDimensions: DimensionCapabilities = {

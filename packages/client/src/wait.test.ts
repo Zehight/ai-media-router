@@ -272,6 +272,7 @@ describe("waitForJob error normalization", () => {
               model: "image",
               retryable: true,
               statusCode: 429,
+              raw: { apiKey: "secret" },
             })
           },
         }),
@@ -283,6 +284,7 @@ describe("waitForJob error normalization", () => {
         code: "RATE_LIMITED",
         retryable: true,
         statusCode: 429,
+        raw: { apiKey: "[REDACTED]" },
       },
     })
   })

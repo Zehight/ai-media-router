@@ -1,6 +1,6 @@
 {
   "name": "@miragari/ai-media-router",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "One TypeScript API for OpenAI, Gemini, Qwen/Wan, Volcengine Doubao/Seedance, HappyHorse, and custom AI media providers.",
   "type": "module",
   "main": "./dist/index.js",

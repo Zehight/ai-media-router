@@ -3,7 +3,6 @@ import {
   createProviderHarness,
   jsonBody,
   jsonResponse,
-  rawResponse,
 } from "../test-harness.js"
 import { openaiModels } from "./definition.js"
 import { openaiProvider } from "./provider.js"
@@ -70,6 +69,7 @@ describe("openaiProvider", () => {
     expect(harness.calls[0]?.init.headers).toMatchObject({
       Authorization: "Bearer secret",
       "Content-Type": "application/json",
+      "X-Client-Request-Id": "mr_request_test",
     })
     expect(jsonBody(harness.calls[0])).toMatchObject({
       model: "gpt-image-1",
@@ -319,14 +319,20 @@ describe("openaiProvider", () => {
     harness.expectFetchCount(0)
   })
 
-  it("downloads completed video content when polling succeeds without a url", async () => {
+  it("preserves a completed video URL and provider expiry", async () => {
     const harness = createProviderHarness({
       plugin: openaiProvider,
       provider: "openaiProxy",
       responses: [
         jsonResponse({ id: "vid_1", status: "queued" }),
-        jsonResponse({ id: "vid_1", status: "completed" }),
-        rawResponse("mp4", { headers: { "content-type": "video/mp4" } }),
+        jsonResponse({
+          id: "vid_1",
+          status: "completed",
+          output: {
+            video_url: "https://cdn.example.com/video.mp4",
+            expires_at: "2026-07-31T00:00:00Z",
+          },
+        }),
       ],
     })
 
@@ -343,14 +349,12 @@ describe("openaiProvider", () => {
     if (create.kind === "pending") {
       const polled = await openaiProvider.driver.poll?.(harness.pollContext(create.job))
       expect(harness.calls[1]?.url).toBe("https://api.openai.com/v1/videos/vid_1")
-      expect(harness.calls[2]?.url).toBe(
-        "https://api.openai.com/v1/videos/vid_1/content",
-      )
       expect(polled?.status).toBe("succeeded")
       expect(polled?.result?.assets[0]).toMatchObject({
         type: "video",
-        base64: "bXA0",
+        url: "https://cdn.example.com/video.mp4",
         mimeType: "video/mp4",
+        expiresAt: "2026-07-31T00:00:00Z",
       })
       harness.expectAllResponsesUsed()
     }

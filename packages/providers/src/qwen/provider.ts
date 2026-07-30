@@ -45,7 +45,11 @@ type QwenResponse = {
     results?: Array<{
       url?: string
       image?: string
+      expires_at?: string
+      expiresAt?: string
     }>
+    video_url_expires_at?: string
+    videoUrlExpiresAt?: string
   }
   code?: string
   message?: string
@@ -276,17 +280,29 @@ function qwenImageInput(
 
 function qwenAssets(response: QwenResponse, type: "image" | "video") {
   if (type === "video") {
-    return assetFromUrl("video", response.output?.video_url, "video/mp4")
+    return assetFromUrl(
+      "video",
+      response.output?.video_url,
+      "video/mp4",
+      response.output?.video_url_expires_at ?? response.output?.videoUrlExpiresAt,
+    )
   }
   const choiceImages =
     response.output?.choices?.flatMap((choice) =>
       choice.message?.content?.flatMap((item) => (item.image ? [item.image] : [])) ?? [],
     ) ?? []
-  const resultImages =
-    response.output?.results?.flatMap((item) => item.url ?? item.image ?? []) ?? []
-  return [...choiceImages, ...resultImages].flatMap((url) =>
-    assetFromUrl("image", url, "image/png"),
-  )
+  const resultImages = response.output?.results?.flatMap((item) =>
+    assetFromUrl(
+      "image",
+      item.url ?? item.image,
+      "image/png",
+      item.expires_at ?? item.expiresAt,
+    ),
+  ) ?? []
+  return [
+    ...choiceImages.flatMap((url) => assetFromUrl("image", url, "image/png")),
+    ...resultImages,
+  ]
 }
 
 function qwenVideoMedia(context: ProviderCreateContext): CollectedMediaInput[] {

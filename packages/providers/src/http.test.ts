@@ -236,6 +236,31 @@ describe("defineHttpProvider", () => {
     })
   })
 
+  it("reads a provider request ID from a JSON error body when no header is present", async () => {
+    const fetch = (async () =>
+      new Response(JSON.stringify({ message: "try again", request_id: "provider_body_1" }), {
+        status: 503,
+      })) as typeof globalThis.fetch
+
+    await expect(
+      provider.driver.create({
+        ...baseContext(fetch),
+        request: {
+          provider: "exampleProxy",
+          model: "image",
+          type: "image",
+          input: { prompt: "test" },
+        },
+        model: provider.models.image,
+        requestId: "mr_request_body_id",
+      } as ProviderCreateContext),
+    ).rejects.toMatchObject({
+      code: "PROVIDER_ERROR",
+      providerRequestId: "provider_body_1",
+      requestId: "mr_request_body_id",
+    })
+  })
+
   it("reports an uncertain create submission after a network failure", async () => {
     const fetch = (async () => {
       throw new Error("socket lost token=top-secret")

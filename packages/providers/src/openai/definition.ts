@@ -3,8 +3,12 @@ import type { GenerationStatus, ModelDefinition } from "@miragari/ai-media-route
 const synchronousProduction = {
   idempotency: { supported: false },
   cancellation: false,
-  usage: "requested",
+  usage: "provider-or-requested",
   outputUrlExpiry: "unknown",
+  tracing: {
+    callerRequestId: { transport: "header", field: "X-Client-Request-Id" },
+    providerRequestId: "header",
+  },
 } satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
 
 const asynchronousProduction = {

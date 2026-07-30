@@ -3,8 +3,9 @@ import type { ModelDefinition } from "@miragari/ai-media-router-core"
 const production = {
   idempotency: { supported: false },
   cancellation: false,
-  usage: "requested",
+  usage: "provider-or-requested",
   outputUrlExpiry: "unknown",
+  tracing: { callerRequestId: false, providerRequestId: "header" },
 } satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
 
 const imageAspectRatios = [

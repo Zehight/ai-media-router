@@ -31,7 +31,7 @@ import {
 import { volcengineModels, volcengineStatusMap } from "./definition.js"
 
 type ArkImageResponse = {
-  data?: Array<{ url?: string; b64_json?: string }>
+  data?: Array<{ url?: string; b64_json?: string; expires_at?: string; expiresAt?: string }>
 }
 
 type ArkTaskResponse = {
@@ -41,10 +41,14 @@ type ArkTaskResponse = {
   content?: {
     video_url?: string
     url?: string
+    expires_at?: string
+    expiresAt?: string
   }
   output?: {
     video_url?: string
     url?: string
+    expires_at?: string
+    expiresAt?: string
   }
   error?: { message?: string }
   message?: string
@@ -176,13 +180,18 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
         response.content?.url ??
         response.output?.video_url ??
         response.output?.url
+      const expiresAt =
+        response.content?.expires_at ??
+        response.content?.expiresAt ??
+        response.output?.expires_at ??
+        response.output?.expiresAt
 
       return polledJob({
         context,
         status,
         assets:
           status === "succeeded" && videoUrl
-            ? assetFromUrl("video", videoUrl, "video/mp4")
+            ? assetFromUrl("video", videoUrl, "video/mp4", expiresAt)
             : undefined,
         error:
           status === "failed"

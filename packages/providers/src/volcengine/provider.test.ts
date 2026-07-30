@@ -208,7 +208,10 @@ describe("volcengineProvider", () => {
         jsonResponse({ task_id: "task_1", status: "queued" }),
         jsonResponse({
           status: "succeeded",
-          content: { video_url: "https://cdn.example.com/video.mp4" },
+          content: {
+            video_url: "https://cdn.example.com/video.mp4",
+            expires_at: "2026-07-31T00:00:00Z",
+          },
         }),
       ],
     })
@@ -256,6 +259,7 @@ describe("volcengineProvider", () => {
         type: "video",
         url: "https://cdn.example.com/video.mp4",
         mimeType: "video/mp4",
+        expiresAt: "2026-07-31T00:00:00Z",
       })
       harness.expectAllResponsesUsed()
     }

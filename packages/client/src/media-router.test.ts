@@ -65,6 +65,85 @@ describe("MediaRouter error normalization", () => {
     })
   })
 
+  it("preserves provider correlation, usage, raw response, and output expiry on completed jobs", async () => {
+    const router = new MediaRouter({
+      plugins: {
+        custom: {
+          id: "custom",
+          displayName: "Custom",
+          models: { image: model },
+          driver: {
+            async create(context) {
+              return {
+                kind: "completed",
+                result: {
+                  id: "result_1",
+                  jobId: "job_1",
+                  requestId: context.requestId,
+                  providerRequestId: "upstream_1",
+                  type: "image",
+                  provider: context.provider,
+                  providerId: context.providerId,
+                  model: context.request.model,
+                  status: "succeeded",
+                  assets: [{
+                    type: "image",
+                    url: "https://cdn.example.com/a.png",
+                    expiresAt: "2026-07-31T00:00:00Z",
+                  }],
+                  usage: { source: "provider", imageCount: 1 },
+                  raw: { providerRequestId: "upstream_1" },
+                },
+              }
+            },
+          },
+        },
+      },
+      providers: { customProxy: { plugin: "custom" } },
+    })
+
+    await expect(router.createImage({ prompt: "test", provider: "customProxy", model: "image" })).resolves.toMatchObject({
+      providerRequestId: "upstream_1",
+      usage: { source: "provider", imageCount: 1 },
+      raw: { providerRequestId: "upstream_1" },
+      result: { assets: [{ expiresAt: "2026-07-31T00:00:00Z" }] },
+    })
+  })
+
+  it("redacts diagnostics from a provider error before exposing it to callers", async () => {
+    const router = new MediaRouter({
+      plugins: {
+        custom: {
+          id: "custom",
+          displayName: "Custom",
+          models: { image: model },
+          driver: {
+            async create(context) {
+              throw createMediaRouterError("PROVIDER_ERROR", "request failed", {
+                provider: context.provider,
+                model: context.request.model,
+                raw: {
+                  token: "secret",
+                  output: "https://cdn.example.com/a.png?signature=secret",
+                },
+              })
+            },
+          },
+        },
+      },
+      providers: { customProxy: { plugin: "custom" } },
+    })
+
+    await expect(router.createImage({ prompt: "test", provider: "customProxy", model: "image" })).rejects.toMatchObject({
+      details: {
+        raw: {
+          token: "[REDACTED]",
+          output: "https://cdn.example.com/a.png?signature=%5BREDACTED%5D",
+        },
+      },
+    })
+  })
+
   it("adds job timestamps for completed provider outputs", async () => {
     const router = new MediaRouter({
       plugins: {

@@ -287,7 +287,10 @@ describe("qwenProvider", () => {
           output: {
             task_id: "task_1",
             task_status: "SUCCEEDED",
-            results: [{ url: "https://dashscope-result.example.com/async.png" }],
+            results: [{
+              url: "https://dashscope-result.example.com/async.png",
+              expires_at: "2026-07-31T00:00:00Z",
+            }],
           },
         }),
         jsonResponse({ output: { task_id: "task_1", task_status: "CANCELED" } }),
@@ -328,6 +331,7 @@ describe("qwenProvider", () => {
       expect(polled?.result?.assets[0]).toMatchObject({
         type: "image",
         url: "https://dashscope-result.example.com/async.png",
+        expiresAt: "2026-07-31T00:00:00Z",
       })
       await qwenProvider.driver.cancel?.(harness.cancelContext(create.job))
       expect(harness.calls[2]?.url).toBe(

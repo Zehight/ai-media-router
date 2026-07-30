@@ -5,6 +5,7 @@ import {
   createMediaRouterError,
   normalizeMediaRouterError,
   normalizeUnknownError,
+  redactSensitiveData,
   resolveDimensions,
   resolveModelDefinition,
   validateGenerationRequest,
@@ -496,12 +497,12 @@ export class MediaRouter {
       model: request?.model ?? job?.model ?? "unknown",
     }
     const normalized = normalizeMediaRouterError(error, fallback)
-    if (normalized) return normalized
+    if (normalized) return sanitizeError(normalized)
     const custom = runtime.plugin.driver.normalizeError?.(error, { request, job, runtime })
     const normalizedCustom = normalizeMediaRouterError(custom, fallback)
-    if (normalizedCustom) return normalizedCustom
-    if (custom) return normalizeUnknownError(custom, fallback)
-    return normalizeUnknownError(error, fallback)
+    if (normalizedCustom) return sanitizeError(normalizedCustom)
+    if (custom) return sanitizeError(normalizeUnknownError(custom, fallback))
+    return sanitizeError(normalizeUnknownError(error, fallback))
   }
 
   private validateRunOptions(request: GenerationRequest, options: RunOptions | undefined): void {
@@ -523,6 +524,10 @@ export class MediaRouter {
   private profileStringField(profile: MediaRouterProfile): "prompt" | "text" {
     return profile.type === "audio" ? "text" : "prompt"
   }
+}
+
+function sanitizeError(error: MediaRouterError): MediaRouterError {
+  return { ...error, raw: redactSensitiveData(error.raw) }
 }
 
 function attachExecutionMetadata(

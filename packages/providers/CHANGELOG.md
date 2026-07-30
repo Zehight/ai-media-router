@@ -1,5 +1,17 @@
 # @miragari/ai-media-router
 
+## 0.3.2
+
+### Patch Changes
+
+- Complete the production adapter contract with unified error redaction across
+  core/client/provider layers, upstream request correlation, strict async status
+  handling, provider-or-requested usage normalization, output expiry mapping,
+  and expanded per-provider regression coverage.
+- Updated dependencies
+  - @miragari/ai-media-router-core@0.3.2
+  - @miragari/ai-media-router-client@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

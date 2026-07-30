@@ -3,8 +3,9 @@ import type { GenerationStatus, ModelDefinition } from "@miragari/ai-media-route
 const production = {
   idempotency: { supported: false },
   cancellation: false,
-  usage: "requested",
+  usage: "provider-or-requested",
   outputUrlExpiry: "unknown",
+  tracing: { callerRequestId: false, providerRequestId: "header" },
 } satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
 
 const videoActions = {

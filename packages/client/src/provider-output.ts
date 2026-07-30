@@ -43,7 +43,12 @@ export function normalizeProviderCreateOutput(
       providerId: result.providerId,
       model: result.model,
       status: "succeeded",
+      requestId: result.requestId,
+      idempotencyKey: result.idempotencyKey,
+      providerRequestId: result.providerRequestId,
       result,
+      usage: result.usage,
+      raw: result.raw,
       resolved: result.resolved,
       createdAt: result.timings?.createdAt ?? completedAt,
       updatedAt: completedAt,
@@ -175,6 +180,7 @@ function assertMediaAsset(
   assertOptionalString(value.url, `assets[${index}].url`, raw, context)
   assertOptionalString(value.base64, `assets[${index}].base64`, raw, context)
   assertOptionalString(value.mimeType, `assets[${index}].mimeType`, raw, context)
+  assertOptionalString(value.expiresAt, `assets[${index}].expiresAt`, raw, context)
   assertOptionalNumber(value.width, `assets[${index}].width`, raw, context)
   assertOptionalNumber(value.height, `assets[${index}].height`, raw, context)
   assertOptionalNumber(value.duration, `assets[${index}].duration`, raw, context)

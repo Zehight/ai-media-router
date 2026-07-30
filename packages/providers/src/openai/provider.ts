@@ -32,13 +32,13 @@ import {
 import { openaiModels, openaiStatusMap } from "./definition.js"
 
 type OpenAIImageResponse = {
-  data?: Array<{ url?: string; b64_json?: string }>
+  data?: Array<{ url?: string; b64_json?: string; expires_at?: string; expiresAt?: string }>
 }
 
 type OpenAIVideoResponse = {
   id: string
   status: string
-  output?: { video_url?: string; url?: string }
+  output?: { video_url?: string; url?: string; expires_at?: string; expiresAt?: string }
   error?: { message?: string }
 }
 
@@ -53,6 +53,7 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
     image: "gpt-image-1",
     video: "sora-2",
   },
+  requestIdHeader: "X-Client-Request-Id",
   models: openaiModels,
   statusMap: openaiStatusMap,
   create: {
@@ -154,7 +155,12 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
         status,
         assets:
           status === "succeeded" && videoUrl
-            ? assetFromUrl("video", videoUrl, "video/mp4")
+            ? assetFromUrl(
+                "video",
+                videoUrl,
+                "video/mp4",
+                response.output?.expires_at ?? response.output?.expiresAt,
+              )
             : downloadedVideo,
         error:
           status === "failed"
@@ -251,6 +257,7 @@ async function downloadVideoContent(context: ProviderPollContext) {
   const response = await requestBytes(context, {
     method: "GET",
     path: `/videos/${context.job.providerJobId}/content`,
+    requestIdHeader: "X-Client-Request-Id",
   })
   return [
     {

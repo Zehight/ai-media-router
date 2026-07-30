@@ -52,6 +52,7 @@ describe("happyhorseProvider", () => {
             width: 1920,
             height: 1080,
             duration: 5,
+            expires_at: "2026-07-31T00:00:00Z",
           },
           seed: 123,
         }),
@@ -104,6 +105,7 @@ describe("happyhorseProvider", () => {
         width: 1920,
         height: 1080,
         duration: 5,
+        expiresAt: "2026-07-31T00:00:00Z",
       })
 
       await happyhorseProvider.driver.cancel?.(harness.cancelContext(create.job))

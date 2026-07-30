@@ -2,6 +2,7 @@ import {
   createMediaRouterError,
   MediaRouterException,
   normalizeMediaRouterError,
+  redactSensitiveData,
   type GenerationJob,
   type GenerationResult,
   type MediaRouterError,
@@ -233,16 +234,20 @@ function normalizePollError(
 ): MediaRouterError {
   const fallback = { provider: job.provider, model: job.model }
   const normalized = normalizeMediaRouterError(error, fallback)
-  if (normalized) return normalized
+  if (normalized) return sanitizeError(normalized)
   const custom = runtime.plugin.driver.normalizeError?.(error, { job, runtime })
   const normalizedCustom = normalizeMediaRouterError(custom, fallback)
-  if (normalizedCustom) return normalizedCustom
-  if (custom) return normalizeFallbackError(custom, fallback)
-  return createMediaRouterError("UNKNOWN", errorMessage(error), {
+  if (normalizedCustom) return sanitizeError(normalizedCustom)
+  if (custom) return sanitizeError(normalizeFallbackError(custom, fallback))
+  return sanitizeError(createMediaRouterError("UNKNOWN", errorMessage(error), {
     provider: fallback.provider,
     model: fallback.model,
     raw: error,
-  })
+  }))
+}
+
+function sanitizeError(error: MediaRouterError): MediaRouterError {
+  return { ...error, raw: redactSensitiveData(error.raw) }
 }
 
 function normalizeFallbackError(

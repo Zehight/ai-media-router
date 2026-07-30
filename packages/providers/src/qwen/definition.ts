@@ -7,8 +7,9 @@ import type {
 const production = {
   idempotency: { supported: false },
   cancellation: false,
-  usage: "requested",
+  usage: "provider-or-requested",
   outputUrlExpiry: "unknown",
+  tracing: { callerRequestId: false, providerRequestId: "both" },
 } satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
 
 const asynchronousProduction = {

@@ -84,6 +84,22 @@ describe("provider toolkit", () => {
       billingStatus: "unknown",
     })
     expect(providerUsage({ usage: { note: "not metering" } })).toBeUndefined()
+    expect(
+      providerUsage({
+        usageMetadata: {
+          promptTokenCount: 10,
+          candidatesTokenCount: 20,
+          totalCost: "0.12",
+          billingStatus: "pending",
+        },
+      }),
+    ).toMatchObject({
+      source: "provider",
+      inputTokens: 10,
+      outputTokens: 20,
+      providerCost: 0.12,
+      billingStatus: "pending",
+    })
   })
   it("collects image inputs in provider-friendly order", () => {
     const request = {
@@ -242,6 +258,17 @@ describe("provider toolkit", () => {
         base64: "YWJj",
         mimeType: "image/png",
       },
+    ])
+  })
+
+  it("preserves a provider-reported output expiry on image assets", () => {
+    expect(
+      assetsFromImageData(
+        [{ url: "https://example.com/a.png", expires_at: "2026-07-31T00:00:00Z" }],
+        baseContext(),
+      ),
+    ).toMatchObject([
+      { expiresAt: "2026-07-31T00:00:00Z" },
     ])
   })
 
@@ -409,6 +436,34 @@ describe("provider toolkit", () => {
     expect(sanitizeProviderData("https://cdn.example.com/a.png?signature=secret")).toBe(
       "https://cdn.example.com/a.png?signature=%5BREDACTED%5D",
     )
+  })
+
+  it("redacts provider failure diagnostics returned by polling", () => {
+    const context = baseContext()
+    const pending = pendingProviderJob({ context, providerJobId: "provider_job_1" })
+    if (pending.kind !== "pending") throw new Error("expected pending job")
+
+    const job = polledJob({
+      context: { ...context, job: pending.job },
+      status: "failed",
+      raw: { request_id: "request_1" },
+      error: {
+        kind: "MediaRouterError",
+        code: "PROVIDER_ERROR",
+        message: "upstream failed",
+        provider: "proxy",
+        retryable: false,
+        raw: {
+          authorization: "Bearer secret",
+          artifact: "https://cdn.example.com/a.png?signature=secret",
+        },
+      },
+    })
+
+    expect(job.error?.raw).toEqual({
+      authorization: "[REDACTED]",
+      artifact: "https://cdn.example.com/a.png?signature=%5BREDACTED%5D",
+    })
   })
 })
 

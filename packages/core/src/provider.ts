@@ -45,10 +45,17 @@ export type ProductionAdapterCapabilities = {
   }
   /** Whether the facade exposes an upstream cancellation request. */
   cancellation: boolean
-  /** Whether usage is provider-reported, request-derived, or unavailable. */
-  usage: NonNullable<GenerationUsage["source"]> | "unknown"
+  /** Whether usage is provider-reported, request-derived, mixed, or unavailable. */
+  usage: NonNullable<GenerationUsage["source"]> | "provider-or-requested" | "unknown"
   /** Whether output URL expiry is supplied by the upstream response. */
   outputUrlExpiry: "provider" | "unknown"
+  /** How the adapter correlates its request with an upstream request. */
+  tracing: {
+    /** Whether the router request ID is sent to the provider, and where. */
+    callerRequestId: false | { transport: "header"; field: string }
+    /** Where the adapter can extract a provider request ID when it is exposed. */
+    providerRequestId: "header" | "body" | "both" | "unknown"
+  }
 }
 
 export type ModelDefinition = {

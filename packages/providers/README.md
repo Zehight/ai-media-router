@@ -365,8 +365,9 @@ Provider plugins and model definitions expose metadata plus coarse constraints:
   `supportsSeed` should be set whenever the provider documents those limits.
 - `capabilities.production` must state whether upstream idempotency is
   documented (and its header/body field when it is), whether cancellation is
-  implemented, whether `usage` is provider-reported or request-derived, and
-  whether output URL expiry is supplied by the provider response.
+  implemented, whether `usage` is provider-reported, request-derived, or a
+  provider-or-requested fallback, whether output URL expiry is supplied by the
+  provider response, and how router/upstream request IDs are correlated.
 
 Capabilities do not choose provider endpoints. They support docs, UI display,
 basic validation, and provider conformance tests.

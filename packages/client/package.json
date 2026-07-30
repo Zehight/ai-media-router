@@ -1,6 +1,6 @@
 {
   "name": "@miragari/ai-media-router-client",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Client runtime for multi-provider AI media generation, async jobs, batching, profiles, and normalized outputs.",
   "type": "module",
   "main": "./dist/index.js",

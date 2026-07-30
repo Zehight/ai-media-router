@@ -15,6 +15,7 @@ import {
   providerUsage,
   requirePrompt,
   requestedUsage,
+  sanitizeProviderData,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -224,7 +225,7 @@ async function downloadVeoVideos(
     throw createMediaRouterError("PROVIDER_ERROR", "Veo operation completed without videos", {
       provider: context.job.provider,
       model: context.job.model,
-      raw: response,
+      raw: sanitizeProviderData(response),
     })
   }
   return Promise.all(
@@ -234,7 +235,7 @@ async function downloadVeoVideos(
         throw createMediaRouterError("PROVIDER_ERROR", `Veo result ${index + 1} is missing a video URI`, {
           provider: context.job.provider,
           model: context.job.model,
-          raw: response,
+          raw: sanitizeProviderData(response),
         })
       }
       const download = await requestBytes(context, {

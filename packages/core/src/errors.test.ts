@@ -6,6 +6,7 @@ import {
   normalizeMediaRouterError,
   normalizeUnknownError,
 } from "./errors.js"
+import { redactSensitiveData } from "./redaction.js"
 
 describe("media router errors", () => {
   it("recognizes only complete MediaRouterError-like objects", () => {
@@ -64,6 +65,20 @@ describe("media router errors", () => {
       code: "UNKNOWN",
       provider: "provider",
       model: "model",
+    })
+  })
+
+  it("redacts credential fields and signed URL query parameters", () => {
+    expect(
+      redactSensitiveData({
+        authorization: "Bearer secret",
+        nested: { apiKey: "secret" },
+        url: "https://cdn.example.com/a.png?signature=secret&keep=yes",
+      }),
+    ).toEqual({
+      authorization: "[REDACTED]",
+      nested: { apiKey: "[REDACTED]" },
+      url: "https://cdn.example.com/a.png?signature=%5BREDACTED%5D&keep=yes",
     })
   })
 })

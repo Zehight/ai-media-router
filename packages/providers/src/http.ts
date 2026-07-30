@@ -1,6 +1,7 @@
 import {
   createMediaRouterError,
   defineProvider,
+  redactSensitiveData as redactCoreSensitiveData,
   type GenerationJob,
   type GenerationResult,
   type GenerationStatus,
@@ -53,6 +54,8 @@ export type HttpRequestSpec<TContext> = {
   idempotencyKeyHeader?: string
   /** Provider-specific top-level JSON body field used for an idempotency key. */
   idempotencyKeyBodyField?: string
+  /** Provider-specific header used to forward the router request ID. */
+  requestIdHeader?: string
   responseType?: "json" | "text" | "arrayBuffer"
   contentType?: string | false
   serializeBody?: (
@@ -88,7 +91,8 @@ export type HttpTransportResponse<T> = {
   metadata: HttpResponseMetadata
 }
 
-const SENSITIVE_FIELD = /(?:authorization|api[_-]?key|token|secret|signature|password|access[_-]?key)/i
+/** Returns a log-safe copy of HTTP diagnostics without credentials or signed URL parameters. */
+export const redactSensitiveData = redactCoreSensitiveData
 
 export type HttpOutputHelpers = {
   statusFrom: (
@@ -111,6 +115,8 @@ export type HttpProviderDefinition<
   baseURL?: string
   auth?: ProviderPlugin["auth"]
   defaultModels?: ProviderPlugin["defaultModels"]
+  /** Header used for every create, poll, and cancel request to correlate it upstream. */
+  requestIdHeader?: string
   models: Record<string, ModelDefinition>
   statusMap?: Record<string, GenerationStatus>
   unknownStatus?: UnknownStatusStrategy
@@ -165,7 +171,7 @@ export function defineHttpProvider<
       async create(context) {
         const response = await requestWithMetadata<TCreateResponse, ProviderCreateContext>(
           context,
-          definition.create.request,
+          withRequestIdHeader(definition.create.request, definition.requestIdHeader),
         )
         return attachHttpResponseMetadata(
           definition.create.output(response.data, context, helpers, response.metadata),
@@ -177,7 +183,7 @@ export function defineHttpProvider<
         ? async (context) => {
             const response = await requestWithMetadata<TPollResponse, ProviderPollContext>(
               context,
-              poll.request,
+              withRequestIdHeader(poll.request, definition.requestIdHeader),
             )
             return attachHttpResponseMetadata(
               await poll.output(response.data, context, helpers, response.metadata),
@@ -190,7 +196,7 @@ export function defineHttpProvider<
         ? async (context) => {
             const response = await requestWithMetadata<TCancelResponse, ProviderCancelContext>(
               context,
-              cancel.request,
+              withRequestIdHeader(cancel.request, definition.requestIdHeader),
             )
             await cancel.output?.(response.data, context, helpers, response.metadata)
           }
@@ -204,6 +210,15 @@ export function defineHttpProvider<
       },
     },
   })
+}
+
+function withRequestIdHeader<TContext extends HttpRuntimeContext>(
+  spec: HttpRequestSpec<TContext>,
+  requestIdHeader: string | undefined,
+): HttpRequestSpec<TContext> {
+  return !requestIdHeader || spec.requestIdHeader
+    ? spec
+    : { ...spec, requestIdHeader }
 }
 
 function outputHelpers(
@@ -318,6 +333,7 @@ export async function requestWithMetadata<
           ...(serializedBody == null || !contentType ? {} : { "Content-Type": contentType }),
           ...definedHeaders(spec.headers?.(context)),
           ...idempotencyHeader(context, spec),
+          ...requestIdHeader(context, spec),
         },
         body: serializedBody,
         signal: requestControl.signal,
@@ -366,7 +382,7 @@ async function parseHttpResponse<
       requestId: "request" in context ? context.requestId : context.job.requestId,
       retryable: retryableFromStatus(response.status),
       statusCode: response.status,
-      providerRequestId: metadata.providerRequestId,
+      providerRequestId: metadata.providerRequestId ?? providerRequestIdFromRaw(raw),
       retryAfterMs: metadata.retryAfterMs,
       raw: redactSensitiveData(raw),
     })
@@ -462,6 +478,15 @@ function idempotencyHeader<TContext extends HttpRuntimeContext>(
   return { [header]: context.idempotencyKey }
 }
 
+function requestIdHeader<TContext extends HttpRuntimeContext>(
+  context: TContext,
+  spec: HttpRequestSpec<TContext>,
+): Record<string, string> {
+  const header = spec.requestIdHeader
+  const requestId = "request" in context ? context.requestId : context.job.requestId
+  return header && requestId ? { [header]: requestId } : {}
+}
+
 function applyIdempotencyToBody<TContext extends HttpRuntimeContext>(
   body: unknown,
   context: TContext,
@@ -496,6 +521,17 @@ function providerRequestIdFromHeaders(headers: Headers): string | undefined {
     const value = headers.get(name)
     if (value) return value
   }
+  return undefined
+}
+
+function providerRequestIdFromRaw(raw: unknown): string | undefined {
+  if (!isRecord(raw)) return undefined
+  for (const key of ["request_id", "requestId", "request-id"]) {
+    const value = raw[key]
+    if (typeof value === "string" && value) return value
+  }
+  const error = raw.error
+  if (isRecord(error)) return providerRequestIdFromRaw(error)
   return undefined
 }
 
@@ -564,46 +600,6 @@ function createTransportError(
       raw: redactSensitiveData(error),
     },
   )
-}
-
-/** Returns a log-safe copy of HTTP diagnostics without credentials or signed URL parameters. */
-export function redactSensitiveData(value: unknown): unknown {
-  return redactValue(value, new WeakSet<object>())
-}
-
-function redactValue(value: unknown, seen: WeakSet<object>): unknown {
-  if (typeof value === "string") return redactString(value)
-  if (value instanceof Error) {
-    return { name: value.name, message: redactString(value.message) }
-  }
-  if (!value || typeof value !== "object") return value
-  if (seen.has(value)) return "[Circular]"
-  seen.add(value)
-  if (Array.isArray(value)) return value.map((item) => redactValue(item, seen))
-  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
-    return String(value)
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      SENSITIVE_FIELD.test(key) ? "[REDACTED]" : redactValue(item, seen),
-    ]),
-  )
-}
-
-function redactString(value: string): string {
-  try {
-    const url = new URL(value)
-    for (const key of [...url.searchParams.keys()]) {
-      if (SENSITIVE_FIELD.test(key)) url.searchParams.set(key, "[REDACTED]")
-    }
-    return url.toString()
-  } catch {
-    return value.replace(
-      /(\b(?:api[_-]?key|token|secret|signature|password|access[_-]?key)=)[^&#\s]*/gi,
-      "$1[REDACTED]",
-    )
-  }
 }
 
 async function serializeRequestBody<

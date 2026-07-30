@@ -1,7 +1,6 @@
 import {
   createMediaRouterError,
   defineProvider,
-  normalizeMediaRouterError,
   type GenerationJob,
   type MediaInput,
   type MediaRouterError,
@@ -14,9 +13,11 @@ import {
   collectMediaInputs,
   describeMediaInput,
   mediaInputToInlineBase64,
+  providerError,
   providerUsage,
   requirePrompt,
   requestedUsage,
+  sanitizeProviderData,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -55,6 +56,8 @@ type FalResultResponse = {
     width?: number
     height?: number
     duration?: number
+    expires_at?: string
+    expiresAt?: string
   }
   seed?: number
 }
@@ -147,7 +150,7 @@ export const happyhorseProvider = defineProvider({
           {
             provider: context.job.provider,
             model: context.job.model,
-            raw: status,
+            raw: sanitizeProviderData(status),
           },
         )
       }
@@ -312,6 +315,7 @@ function falVideoAssets(result: FalResultResponse) {
     "video",
     result.video?.url,
     result.video?.content_type ?? "video/mp4",
+    result.video?.expires_at ?? result.video?.expiresAt,
   ).map((asset) => ({
     ...asset,
     width: result.video?.width,
@@ -335,7 +339,7 @@ function falRequestUrl(
     throw createMediaRouterError("PROVIDER_ERROR", "HappyHorse job is missing endpoint state", {
       provider: context.provider,
       model: context.job.model,
-      raw: context.job,
+      raw: sanitizeProviderData(context.job),
     })
   }
   const baseURL = context.config.baseURL ?? context.plugin.baseURL ?? "https://queue.fal.run"
@@ -377,13 +381,7 @@ function falJobError(
 }
 
 function falError(error: unknown, provider: string, model?: string): MediaRouterError {
-  const normalized = normalizeMediaRouterError(error, { provider, model: model ?? "unknown" })
-  if (normalized) return normalized
-  return createMediaRouterError("PROVIDER_ERROR", "HappyHorse provider error", {
-    provider,
-    model,
-    raw: error,
-  })
+  return providerError(error, provider, model)
 }
 
 function falErrorMessage(raw: unknown): string | undefined {

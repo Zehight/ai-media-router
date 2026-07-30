@@ -4,6 +4,7 @@ import type {
   GenerationResult,
   GenerationStatus,
   GenerationUsage,
+  MediaRouterError,
   MediaAsset,
   MediaInput,
   MediaType,
@@ -16,6 +17,7 @@ import {
   createMediaRouterError,
   mapProviderStatus,
   normalizeMediaRouterError,
+  redactSensitiveData,
 } from "@miragari/ai-media-router-core"
 
 type PromptFlagValue = string | number | boolean | undefined
@@ -139,17 +141,24 @@ export function getOutputMimeType(
 }
 
 export function assetsFromImageData(
-  data: Array<{ url?: string; b64_json?: string; base64?: string }> | undefined,
+  data: Array<{
+    url?: string
+    b64_json?: string
+    base64?: string
+    expires_at?: string
+    expiresAt?: string
+  }> | undefined,
   context: ProviderCreateContext,
 ): MediaAsset[] {
   const mimeType = getOutputMimeType(context, "image")
   return (
     data
-      ?.map((item) => ({
+      ?.map((item) => stripUndefined({
         type: "image" as const,
         url: item.url,
         base64: item.b64_json ?? item.base64,
         mimeType,
+        expiresAt: item.expires_at ?? item.expiresAt,
       }))
       .filter((item) => item.url || item.base64) ?? []
   )
@@ -159,9 +168,10 @@ export function assetFromUrl(
   type: MediaType,
   url: string | undefined,
   mimeType?: string,
+  expiresAt?: string,
 ): MediaAsset[] {
   if (!url) return []
-  return [{ type, url, mimeType }]
+  return [stripUndefined({ type, url, mimeType, expiresAt }) as MediaAsset]
 }
 
 export function firstDefined<T>(...values: Array<T | undefined>): T | undefined {
@@ -482,7 +492,7 @@ export function pendingProviderJob(input: {
     throw createMediaRouterError("PROVIDER_ERROR", "Provider did not return a job id", {
       provider: input.context.provider,
       model: input.context.request.model,
-      raw: input.raw,
+      raw: sanitizeProviderData(input.raw),
     })
   }
   return pendingJob({
@@ -535,7 +545,7 @@ export function polledJob(input: {
       {
         provider: input.context.job.provider,
         model: input.context.job.model,
-        raw: input.raw,
+        raw: sanitizeProviderData(input.raw),
       },
     )
   }
@@ -547,11 +557,11 @@ export function polledJob(input: {
         })
       : undefined
   const jobError = normalizedError
-    ? {
+    ? sanitizeMediaRouterError({
         ...normalizedError,
         provider: input.context.job.provider,
         model: input.context.job.model,
-      }
+      })
     : undefined
   if (input.status === "failed" && !normalizedError) {
     throw createMediaRouterError(
@@ -560,7 +570,7 @@ export function polledJob(input: {
       {
         provider: input.context.job.provider,
         model: input.context.job.model,
-        raw: input.error,
+        raw: sanitizeProviderData(input.error),
       },
     )
   }
@@ -656,18 +666,35 @@ export function requestedUsage(context: ProviderCreateContext): GenerationUsage 
  */
 export function providerUsage(payload: unknown): GenerationUsage | undefined {
   const root = asRecord(payload)
-  const nested = asRecord(root?.usage) ?? asRecord(asRecord(root?.output)?.usage)
+  const output = asRecord(root?.output)
+  const metadata = asRecord(root?.metadata)
+  const nested = firstRecord(
+    root?.usage,
+    root?.usageMetadata,
+    root?.usage_metadata,
+    root?.metrics,
+    output?.usage,
+    output?.usageMetadata,
+    output?.usage_metadata,
+    metadata?.usage,
+  )
   if (!nested) return undefined
   const number = (...keys: string[]) => firstFiniteNumber(nested, keys)
   const string = (...keys: string[]) => firstString(nested, keys)
-  const inputTokens = number("input_tokens", "inputTokens", "prompt_tokens", "promptTokens")
-  const outputTokens = number("output_tokens", "outputTokens", "completion_tokens", "completionTokens")
-  const imageCount = number("image_count", "imageCount", "images")
-  const videoSeconds = number("video_seconds", "videoSeconds", "duration_seconds", "durationSeconds")
+  const inputTokens = number(
+    "input_tokens", "inputTokens", "prompt_tokens", "promptTokens", "promptTokenCount", "inputTokenCount",
+  )
+  const outputTokens = number(
+    "output_tokens", "outputTokens", "completion_tokens", "completionTokens", "candidatesTokenCount", "outputTokenCount",
+  )
+  const imageCount = number("image_count", "imageCount", "images", "generatedImageCount")
+  const videoSeconds = number(
+    "video_seconds", "videoSeconds", "duration_seconds", "durationSeconds", "videoDurationSeconds",
+  )
   const audioSeconds = number("audio_seconds", "audioSeconds")
   const width = number("width")
   const height = number("height")
-  const providerCost = number("provider_cost", "providerCost", "cost", "amount")
+  const providerCost = number("provider_cost", "providerCost", "cost", "amount", "total_cost", "totalCost")
   const billingReference = string("billing_reference", "billingReference", "request_id", "requestId")
   if (
     inputTokens == null && outputTokens == null && imageCount == null &&
@@ -688,7 +715,7 @@ export function providerUsage(payload: unknown): GenerationUsage | undefined {
     duration: videoSeconds ?? audioSeconds,
     providerCost,
     currency: string("currency"),
-    billingStatus: providerCost == null ? "unknown" : "final" as const,
+    billingStatus: billingStatusFromProvider(string("billing_status", "billingStatus"), providerCost),
     billingReference,
     raw: sanitizeProviderData(nested),
   }) as GenerationUsage
@@ -700,47 +727,12 @@ export function providerUsage(payload: unknown): GenerationUsage | undefined {
  * credentials in diagnostic fields.
  */
 export function sanitizeProviderData(value: unknown): unknown {
-  return sanitizeValue(value, new WeakSet<object>())
+  return redactSensitiveData(value)
 }
 
 function sanitizeUsage(usage: GenerationUsage | undefined): GenerationUsage | undefined {
   if (!usage) return usage
   return sanitizeProviderData(usage) as GenerationUsage
-}
-
-const SENSITIVE_PROVIDER_FIELD = /(?:authorization|api[_-]?key|token|secret|signature|password|access[_-]?key)/i
-
-function sanitizeValue(value: unknown, seen: WeakSet<object>): unknown {
-  if (typeof value === "string") return sanitizeProviderString(value)
-  if (value instanceof Error) return { name: value.name, message: sanitizeProviderString(value.message) }
-  if (!value || typeof value !== "object") return value
-  if (seen.has(value)) return "[Circular]"
-  seen.add(value)
-  if (Array.isArray(value)) return value.map((item) => sanitizeValue(item, seen))
-  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
-    return String(value)
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      SENSITIVE_PROVIDER_FIELD.test(key) ? "[REDACTED]" : sanitizeValue(item, seen),
-    ]),
-  )
-}
-
-function sanitizeProviderString(value: string): string {
-  try {
-    const url = new URL(value)
-    for (const key of [...url.searchParams.keys()]) {
-      if (SENSITIVE_PROVIDER_FIELD.test(key)) url.searchParams.set(key, "[REDACTED]")
-    }
-    return url.toString()
-  } catch {
-    return value.replace(
-      /(\b(?:api[_-]?key|token|secret|signature|password|access[_-]?key)=)[^&#\s]*/gi,
-      "$1[REDACTED]",
-    )
-  }
 }
 
 function numericOption(options: Record<string, unknown>, key: string): number | undefined {
@@ -756,12 +748,34 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
+function firstRecord(...values: unknown[]): Record<string, unknown> | undefined {
+  for (const value of values) {
+    const record = asRecord(value)
+    if (record) return record
+  }
+  return undefined
+}
+
 function firstFiniteNumber(value: Record<string, unknown>, keys: string[]): number | undefined {
   for (const key of keys) {
     const candidate = value[key]
     if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate
+    if (typeof candidate === "string" && candidate.trim()) {
+      const parsed = Number(candidate)
+      if (Number.isFinite(parsed)) return parsed
+    }
   }
   return undefined
+}
+
+function billingStatusFromProvider(
+  value: string | undefined,
+  providerCost: number | undefined,
+): GenerationUsage["billingStatus"] {
+  if (value === "estimated" || value === "pending" || value === "final" || value === "unknown") {
+    return value
+  }
+  return providerCost == null ? "unknown" : "final"
 }
 
 function firstString(value: Record<string, unknown>, keys: string[]): string | undefined {
@@ -846,19 +860,23 @@ export function providerError(error: unknown, provider: string, model?: string) 
     provider,
     model: model ?? "unknown",
   })
-  if (normalized) return normalized
+  if (normalized) return sanitizeMediaRouterError(normalized)
   if (error instanceof Error) {
     return createMediaRouterError("PROVIDER_ERROR", error.message, {
       provider,
       model,
-      raw: error,
+      raw: sanitizeProviderData(error),
     })
   }
   return createMediaRouterError("UNKNOWN", "Unknown provider error", {
     provider,
     model,
-    raw: error,
+    raw: sanitizeProviderData(error),
   })
+}
+
+function sanitizeMediaRouterError(error: MediaRouterError): MediaRouterError {
+  return { ...error, raw: sanitizeProviderData(error.raw) }
 }
 
 export function stripUndefined<T extends Record<string, unknown>>(value: T): T {
@@ -911,7 +929,7 @@ function assertPendingStatus(input: {
     {
       provider: input.provider,
       model: input.model,
-      raw: input.raw,
+      raw: sanitizeProviderData(input.raw),
     },
   )
 }
@@ -940,7 +958,7 @@ function assertOutputAssets(input: {
     {
       provider: input.provider,
       model: input.model,
-      raw: input.raw,
+      raw: sanitizeProviderData(input.raw),
     },
   )
 }

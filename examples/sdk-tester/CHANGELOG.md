@@ -1,5 +1,14 @@
 # @miragari/sdk-tester
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies
+  - @miragari/ai-media-router-core@0.3.2
+  - @miragari/ai-media-router-client@0.3.2
+  - @miragari/ai-media-router@0.3.2
+
 ## 0.1.2
 
 ### Patch Changes
