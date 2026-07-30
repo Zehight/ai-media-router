@@ -9,39 +9,22 @@ import { openaiModels } from "./definition.js"
 import { openaiProvider } from "./provider.js"
 
 describe("openaiProvider", () => {
-  it("documents provider facade actions without SDK routing modes", () => {
-    expect(openaiModels["gpt-image-1"]?.capabilities?.actions).toMatchObject({
-      generate: { consumes: expect.arrayContaining(["input.prompt"]) },
-      reference: { consumes: expect.arrayContaining(["input.images"]) },
-      edit: { consumes: expect.arrayContaining(["input.mask"]) },
+  it("documents current GPT Image and Sora model capabilities", () => {
+    expect(openaiModels).toMatchObject({
+      "gpt-image-1": { id: "gpt-image-1" },
+      "gpt-image-1-mini": { id: "gpt-image-1-mini" },
+      "gpt-image-1.5": { id: "gpt-image-1.5" },
+      "sora-2": { id: "sora-2" },
+      "sora-2-pro": { id: "sora-2-pro" },
     })
-    expect(openaiModels["gpt-image-2"]?.capabilities?.actions).toMatchObject({
-      generate: { consumes: expect.arrayContaining(["input.prompt"]) },
-      reference: { consumes: expect.arrayContaining(["input.images"]) },
-      edit: { consumes: expect.arrayContaining(["input.mask"]) },
+    expect(openaiModels).not.toHaveProperty("gpt-image-2")
+    expect(openaiModels["gpt-image-1"]?.capabilities?.count).toMatchObject({
+      max: 10,
+      strategy: "native",
     })
-  })
-
-  it("preserves gpt-image-2 custom image sizes for the router", () => {
-    expect(
-      openaiModels["gpt-image-2"]?.capabilities?.dimensions?.image?.supportedSizes,
-    ).toBeUndefined()
-    expect(openaiModels["gpt-image-2"]?.capabilities?.dimensions?.image).toMatchObject({
-      maxWidth: 3840,
-      maxHeight: 3840,
-      minPixels: 655_360,
-      minAspectRatio: 1 / 3,
-      maxAspectRatio: 3,
-    })
-  })
-
-  it("documents Sora facade actions and dimensions", () => {
-    expect(openaiModels["sora-2"]?.capabilities?.actions).toMatchObject({
-      generate: { consumes: expect.arrayContaining(["input.prompt", "options.duration"]) },
-    })
-    expect(openaiModels["sora-2"]?.capabilities?.dimensions?.video).toMatchObject({
-      resolutions: ["720p"],
-      maxDuration: 20,
+    expect(openaiModels["sora-2"]?.capabilities).toMatchObject({
+      durations: [4, 8, 12],
+      dimensions: { video: { durations: [4, 8, 12] } },
     })
   })
 
@@ -90,23 +73,11 @@ describe("openaiProvider", () => {
     harness.expectAllResponsesUsed()
   })
 
-  it("maps image edit inputs without action", async () => {
+  it("maps image edit inputs to documented JSON image references", async () => {
     const harness = createProviderHarness({
       plugin: openaiProvider,
       provider: "openaiProxy",
-      responses: ({ url }) => {
-        if (url === "https://example.com/source.png") {
-          return rawResponse("source", {
-            headers: { "content-type": "image/png" },
-          })
-        }
-        if (url === "https://example.com/mask.png") {
-          return rawResponse("mask", {
-            headers: { "content-type": "image/png" },
-          })
-        }
-        return jsonResponse({ data: [{ b64_json: "ZWRpdA==" }] })
-      },
+      responses: [jsonResponse({ data: [{ b64_json: "ZWRpdA==" }] })],
     })
 
     const output = await openaiProvider.driver.create(
@@ -127,29 +98,24 @@ describe("openaiProvider", () => {
     )
 
     expect(output.kind).toBe("completed")
-    expect(harness.calls.map((call) => call.url)).toEqual([
-      "https://example.com/source.png",
-      "https://example.com/mask.png",
-      "https://api.openai.com/v1/images/edits",
-    ])
-    const editCall = harness.calls[2]
+    expect(harness.calls).toHaveLength(1)
+    const editCall = harness.calls[0]
+    expect(editCall?.url).toBe("https://api.openai.com/v1/images/edits")
     expect(editCall?.init.headers).toMatchObject({
       Authorization: "Bearer secret",
+      "Content-Type": "application/json",
     })
-    expect(editCall?.init.headers).not.toHaveProperty("Content-Type")
-    expect(editCall?.init.body).toBeInstanceOf(FormData)
-    const form = editCall?.init.body as FormData
-    expect(form.get("model")).toBe("gpt-image-1")
-    expect(form.get("prompt")).toBe("change the label")
-    expect(form.get("n")).toBe("1")
-    expect(form.get("output_format")).toBe("png")
-    const images = form.getAll("image[]")
-    expect(images).toHaveLength(2)
-    expect(images[0]).toBeInstanceOf(Blob)
-    expect(images[1]).toBeInstanceOf(Blob)
-    expect(await (images[0] as Blob).text()).toBe("source")
-    expect(await (images[1] as Blob).text()).toBe("ref")
-    expect(await (form.get("mask") as Blob).text()).toBe("mask")
+    expect(jsonBody(editCall!)).toMatchObject({
+      model: "gpt-image-1",
+      prompt: "change the label",
+      images: [
+        { image_url: "https://example.com/source.png" },
+        { image_url: "data:image/png;base64,cmVm" },
+      ],
+      mask: { image_url: "https://example.com/mask.png" },
+      n: 1,
+      output_format: "png",
+    })
     harness.expectAllResponsesUsed()
   })
 
@@ -191,6 +157,22 @@ describe("openaiProvider", () => {
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: expect.stringContaining("image edit requires at least one source image"),
+    })
+    await expect(
+      openaiProvider.driver.create(
+        harness.createContext({
+          provider: "openaiProxy",
+          model: "gpt-image-1",
+          type: "image",
+          input: {
+            prompt: "local edit",
+            images: [{ type: "file", path: "/tmp/source.png", mimeType: "image/png" }],
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("OpenAI Files API"),
     })
     harness.expectFetchCount(0)
   })
@@ -236,7 +218,7 @@ describe("openaiProvider", () => {
       expect(jsonBody(harness.calls[0])).toMatchObject({
         model: "sora-2",
         prompt: "a cinematic camera move",
-        seconds: 8,
+        seconds: "8",
         size: "1280x720",
       })
 
@@ -254,11 +236,26 @@ describe("openaiProvider", () => {
     }
   })
 
-  it("rejects unsupported Sora media inputs", async () => {
+  it("rejects unsupported Sora durations and media inputs", async () => {
     const harness = createProviderHarness({
       plugin: openaiProvider,
       provider: "openaiProxy",
       responses: [],
+    })
+
+    await expect(
+      openaiProvider.driver.create(
+        harness.createContext({
+          provider: "openaiProxy",
+          model: "sora-2",
+          type: "video",
+          input: { prompt: "a short clip" },
+          options: { duration: 5 },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringContaining("OpenAI video generation supports 4, 8, or 12 seconds"),
     })
 
     await expect(

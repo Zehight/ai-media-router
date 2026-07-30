@@ -1,70 +1,62 @@
 import type { ModelDefinition } from "@miragari/ai-media-router-core"
 
+const imageAspectRatios = [
+  "1:1",
+  "2:3",
+  "3:2",
+  "3:4",
+  "4:3",
+  "4:5",
+  "5:4",
+  "9:16",
+  "16:9",
+  "21:9",
+]
+
+function imageModel(input: {
+  id: string
+  resolutionTiers: string[]
+}): ModelDefinition {
+  return {
+    id: input.id,
+    type: "image",
+    async: false,
+    capabilities: {
+      actions: {
+        generate: {
+          description: "Generate images from prompt text through the Gemini Interactions API.",
+          consumes: ["input.prompt", "options.width", "options.height"],
+        },
+        reference: {
+          description: "Generate or edit images using prompt text and inline reference images.",
+          consumes: ["input.prompt", "input.images", "options.width", "options.height"],
+        },
+      },
+      dimensions: {
+        aspectRatios: imageAspectRatios,
+        image: { resolutionTiers: input.resolutionTiers },
+      },
+      count: { supported: false, max: 1, strategy: "split" },
+      maxImages: 14,
+    },
+  }
+}
+
 export const googleModels: Record<string, ModelDefinition> = {
-  "gemini-2.5-flash-image": {
-    id: "gemini-2.5-flash-image",
-    type: "image",
-    async: false,
-    capabilities: {
-      actions: {
-        generate: {
-          description: "Generate images from prompt text through generateContent.",
-          consumes: ["input.prompt", "options.width", "options.height"],
-        },
-        reference: {
-          description: "Generate images using prompt text and reference images.",
-          consumes: ["input.prompt", "input.images", "options.width", "options.height"],
-        },
-      },
-      dimensions: {
-        aspectRatios: ["1:1", "16:9", "9:16", "4:3", "3:4"],
-        image: { resolutionTiers: ["1K", "2K"] },
-      },
-      count: { supported: false, max: 1, strategy: "split" },
-    },
-  },
-  "gemini-3-pro-image": {
-    id: "gemini-3-pro-image",
-    type: "image",
-    async: false,
-    capabilities: {
-      actions: {
-        generate: {
-          description: "Generate images from prompt text through generateContent.",
-          consumes: ["input.prompt", "options.width", "options.height"],
-        },
-        reference: {
-          description: "Generate images using prompt text and reference images.",
-          consumes: ["input.prompt", "input.images", "options.width", "options.height"],
-        },
-      },
-      dimensions: {
-        aspectRatios: ["1:1", "16:9", "9:16", "4:3", "3:4"],
-        image: { resolutionTiers: ["1K", "2K", "4K"] },
-      },
-      count: { supported: false, max: 1, strategy: "split" },
-    },
-  },
-  "gemini-3.1-flash-image": {
+  "gemini-3.1-flash-lite-image": imageModel({
+    id: "gemini-3.1-flash-lite-image",
+    resolutionTiers: ["1K"],
+  }),
+  "gemini-3.1-flash-image": imageModel({
     id: "gemini-3.1-flash-image",
-    type: "image",
-    async: false,
-    capabilities: {
-      actions: {
-        generate: {
-          description: "Generate images from prompt text through generateContent.",
-          consumes: ["input.prompt", "options.width", "options.height"],
-        },
-        reference: {
-          description: "Generate images using prompt text and reference images.",
-          consumes: ["input.prompt", "input.images", "options.width", "options.height"],
-        },
-      },
-      dimensions: {
-        aspectRatios: ["1:1", "16:9", "9:16", "4:3", "3:4"],
-        image: { resolutionTiers: ["1K", "2K", "4K"] },
-      },
-      count: { supported: false, max: 1, strategy: "split" },
-    },
-  },
+    resolutionTiers: ["0.5K", "1K", "2K", "4K"],
+  }),
+  "gemini-3-pro-image": imageModel({
+    id: "gemini-3-pro-image",
+    resolutionTiers: ["1K", "2K", "4K"],
+  }),
+  "gemini-2.5-flash-image": imageModel({
+    id: "gemini-2.5-flash-image",
+    resolutionTiers: ["1K", "2K"],
+  }),
 }

@@ -25,7 +25,7 @@ describe("createMediaRouter", () => {
       video: "wan2.7",
     })
     expect(builtinProviderPlugins.google.defaultModels).toMatchObject({
-      image: "gemini-2.5-flash-image",
+      image: "gemini-3.1-flash-image",
     })
     expect(builtinProviderPlugins.happyhorse.defaultModels).toMatchObject({
       video: "happy-horse",
@@ -522,7 +522,7 @@ describe("createMediaRouter", () => {
       defaults: {
         provider: "openaiProxy",
         models: {
-          image: "gpt-image-2",
+          image: "gpt-image-1.5",
         },
       },
       providers: {
@@ -543,10 +543,10 @@ describe("createMediaRouter", () => {
     await expect(client.generateImage("a clean product shot")).resolves.toMatchObject({
       provider: "openaiProxy",
       providerId: "openai",
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
     })
     expect(calls[0]?.body).toMatchObject({
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
     })
   })
 
@@ -554,7 +554,7 @@ describe("createMediaRouter", () => {
     const calls: Array<{ body: unknown }> = []
     const client = createMediaRouter({
       provider: "openaiProxy",
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
       providers: {
         openaiProxy: {
           plugin: "openai",
@@ -573,10 +573,10 @@ describe("createMediaRouter", () => {
     await expect(client.generateImage("a clean product shot")).resolves.toMatchObject({
       provider: "openaiProxy",
       providerId: "openai",
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
     })
     expect(calls[0]?.body).toMatchObject({
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
     })
   })
 
@@ -587,7 +587,7 @@ describe("createMediaRouter", () => {
       model: "gpt-image-1",
       defaults: {
         provider: "openaiProxy",
-        model: "gpt-image-2",
+        model: "gpt-image-1.5",
       },
       providers: {
         openai: "secret",
@@ -608,10 +608,10 @@ describe("createMediaRouter", () => {
     await expect(client.generateImage("a clean product shot")).resolves.toMatchObject({
       provider: "openaiProxy",
       providerId: "openai",
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
     })
     expect(calls[0]?.body).toMatchObject({
-      model: "gpt-image-2",
+      model: "gpt-image-1.5",
     })
   })
 

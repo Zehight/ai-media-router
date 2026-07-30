@@ -7,7 +7,6 @@ import {
 } from "@miragari/ai-media-router-core"
 import {
   authHeaders,
-  type BodySerializationInput,
   completed,
   defineHttpProvider,
   pendingProviderJob,
@@ -83,12 +82,13 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
           if (context.request.action === "reference" || context.request.action === "edit") {
             unsupportedAction(context)
           }
+          assertOpenAIVideoDuration(context, options?.duration)
           assertNoUnusedMediaInputs(context, [])
           return stripUndefined({
             model: context.request.model,
             prompt: requirePrompt(context),
             size: dimensions?.size,
-            seconds: options?.duration,
+            seconds: options?.duration == null ? undefined : String(options.duration),
             ...context.request.providerOptions,
           })
         }
@@ -109,7 +109,6 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
           ...context.request.providerOptions,
         })
       },
-      serializeBody: (input) => serializeOpenAIRequestBody(input),
     },
     output: (response, context, helpers) => {
       if (isVideoRequest(context)) {
@@ -186,122 +185,46 @@ function openaiImageEditBody(context: ProviderCreateContext) {
     unsupportedInput(context, "input.images", "OpenAI image edits support up to 16 source images")
   }
   assertNoUnusedMediaInputs(context, ["referenceImage", "mask"])
-  return {
-    kind: "openai-image-edit" as const,
-    fields: stripUndefined({
-      model: context.request.model,
-      prompt: requirePrompt(context),
-      n: options?.count ?? 1,
-      size: context.resolved.dimensions?.size,
-      quality: options?.quality,
-      output_format: options?.outputFormat,
-      ...context.request.providerOptions,
-    }),
-    images: images.map((item) => item.input),
-    mask: mask?.input,
-  }
+  return stripUndefined({
+    model: context.request.model,
+    prompt: requirePrompt(context),
+    images: images.map((item) => openaiImageReference(context, item.input, "input.images")),
+    mask: mask ? openaiImageReference(context, mask.input, "input.mask") : undefined,
+    n: options?.count ?? 1,
+    size: context.resolved.dimensions?.size,
+    quality: options?.quality,
+    output_format: options?.outputFormat,
+    ...context.request.providerOptions,
+  })
 }
 
-type OpenAIImageEditBody = ReturnType<typeof openaiImageEditBody>
-
-async function serializeOpenAIRequestBody({
-  body,
-  context,
-}: BodySerializationInput<ProviderCreateContext>): Promise<BodyInit | undefined> {
-  if (body == null) return undefined
-  if (!isOpenAIImageEditBody(body)) return JSON.stringify(body)
-
-  const form = new FormData()
-  for (const [key, value] of Object.entries(body.fields)) {
-    appendFormValue(form, key, value)
-  }
-  for (const [index, image] of body.images.entries()) {
-    const file = await openaiImageFile(context, image, `image-${index + 1}`)
-    form.append("image[]", file.blob, file.filename)
-  }
-  if (body.mask) {
-    const file = await openaiImageFile(context, body.mask, "mask")
-    form.append("mask", file.blob, file.filename)
-  }
-  return form
-}
-
-function isOpenAIImageEditBody(body: unknown): body is OpenAIImageEditBody {
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    "kind" in body &&
-    body.kind === "openai-image-edit"
-  )
-}
-
-function appendFormValue(form: FormData, key: string, value: unknown): void {
-  if (value == null) return
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    form.append(key, String(value))
-    return
-  }
-  form.append(key, JSON.stringify(value))
-}
-
-async function openaiImageFile(
+function openaiImageReference(
   context: ProviderCreateContext,
   input: MediaInput,
-  fallbackName: string,
-): Promise<{ blob: Blob; filename: string }> {
+  inputPath: string,
+): { image_url: string } {
   const inline = mediaInputToInlineBase64(input)
-  if (inline) {
-    const bytes = Uint8Array.from(atob(inline.data), (character) =>
-      character.charCodeAt(0),
-    )
-    return {
-      blob: new Blob([bytes], { type: inline.mimeType }),
-      filename:
-        inline.filename ?? `${fallbackName}.${extensionForMimeType(inline.mimeType)}`,
-    }
-  }
+  if (inline) return { image_url: `data:${inline.mimeType};base64,${inline.data}` }
 
   const described = describeMediaInput(input)
-  if (described.kind === "url") {
-    const response = await context.fetch(described.url)
-    if (!response.ok) {
-      throw new Error(
-        `Failed to download OpenAI image edit input (${response.status} ${response.statusText})`,
-      )
-    }
-    const mimeType =
-      described.mimeType ??
-      response.headers.get("content-type")?.split(";")[0] ??
-      "application/octet-stream"
-    const filename =
-      filenameFromUrl(described.url) ??
-      `${fallbackName}.${extensionForMimeType(mimeType)}`
-    return {
-      blob: new Blob([await response.arrayBuffer()], { type: mimeType }),
-      filename,
-    }
-  }
-
+  if (described.kind === "url") return { image_url: described.url }
   unsupportedInput(
     context,
-    fallbackName === "mask" ? "input.mask" : "input.images",
-    `unsupported media kind for multipart upload: ${described.kind}`,
+    inputPath,
+    "OpenAI image edits require a URL or inline base64 image; upload local files with the OpenAI Files API first",
   )
 }
 
-function filenameFromUrl(url: string): string | undefined {
-  try {
-    const filename = new URL(url).pathname.split("/").filter(Boolean).at(-1)
-    return filename ? decodeURIComponent(filename) : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function extensionForMimeType(mimeType: string): string {
-  if (mimeType === "image/jpeg") return "jpg"
-  if (mimeType === "image/webp") return "webp"
-  return "png"
+function assertOpenAIVideoDuration(
+  context: ProviderCreateContext,
+  duration: number | undefined,
+): void {
+  if (duration == null || [4, 8, 12].includes(duration)) return
+  unsupportedInput(
+    context,
+    "options.duration",
+    `OpenAI video generation supports 4, 8, or 12 seconds, received ${duration}`,
+  )
 }
 
 function hasImageEditInputs(context: ProviderCreateContext): boolean {

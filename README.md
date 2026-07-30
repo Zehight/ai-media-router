@@ -7,7 +7,7 @@
 
 [中文文档](./README.zh-CN.md) · [Docs](./docs/en/getting-started.md) · [Provider Guide](./packages/providers/README.md) · [GitHub Pages](https://zehight.github.io/ai-media-router/)
 
-Use one TypeScript API for OpenAI image generation, Gemini image models, Qwen/Wan video, Volcengine Doubao/Seedance, HappyHorse, and your own media providers.
+Use one TypeScript API with built-in direct-HTTP adapters for selected OpenAI image/video, Gemini image, Qwen/Wan video, Volcengine Doubao/Seedance, HappyHorse, and custom media-provider workflows.
 
 AI Media Router is for product teams that do not want image and video generation logic scattered across provider SDKs, webhook formats, polling loops, size rules, and result shapes.
 
@@ -23,8 +23,8 @@ AI Media Router is for product teams that do not want image and video generation
 
 | Provider | Built-in models | Best fit today |
 | --- | --- | --- |
-| OpenAI | `gpt-image-1`, `gpt-image-2`, `sora-2` | image generation/editing and OpenAI video jobs |
-| Google | Gemini image models | Gemini image generation with references |
+| OpenAI | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `sora-2`, `sora-2-pro` | selected official image generation/editing and text-to-video workflows |
+| Google | Gemini image models | selected Gemini Interactions API image-generation workflows |
 | Qwen / Wan | Qwen image models, `wan2.7` | text-to-image, image editing, text/image-to-video |
 | Volcengine Doubao | Seedream and Seedance models | China-region image and video generation workflows |
 | HappyHorse | `happy-horse` | video generation and editing through a custom provider facade |
@@ -162,6 +162,7 @@ const client = createMediaRouter({
 
 - English quick start: [docs/en/getting-started.md](./docs/en/getting-started.md)
 - Chinese quick start: [docs/zh-CN/getting-started.md](./docs/zh-CN/getting-started.md)
+- Provider compatibility: [docs/en/provider-compatibility.md](./docs/en/provider-compatibility.md) · [中文](./docs/zh-CN/provider-compatibility.md)
 - Releasing packages: [docs/en/releasing.md](./docs/en/releasing.md)
 - Provider authoring: [packages/providers/README.md](./packages/providers/README.md)
 - Community guide: [CONTRIBUTING.md](./CONTRIBUTING.md)

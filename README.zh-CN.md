@@ -7,7 +7,7 @@
 
 [English README](./README.md) · [中文文档入口](./docs/zh-CN/getting-started.md) · [Provider 开发文档](./packages/providers/README.md) · [GitHub Pages](https://zehight.github.io/ai-media-router/)
 
-用一套 TypeScript API 接 OpenAI 图片生成、Gemini 图片模型、Qwen/Wan 视频、火山 Doubao/Seedance、HappyHorse，以及你自己的媒体生成 provider。
+用一套 TypeScript API，通过内置直接 HTTP 适配器覆盖部分 OpenAI 图片/视频、Gemini 图片、Qwen/Wan 视频、火山 Doubao/Seedance、HappyHorse 以及你自己的媒体生成 provider 工作流。
 
 AI Media Router 适合不想把图片/视频生成逻辑散落在各家 SDK、webhook、轮询、尺寸规则和结果结构里的产品团队。
 
@@ -23,8 +23,8 @@ AI Media Router 适合不想把图片/视频生成逻辑散落在各家 SDK、we
 
 | Provider | 内置模型 | 当前最适合 |
 | --- | --- | --- |
-| OpenAI | `gpt-image-1`、`gpt-image-2`、`sora-2` | 图片生成/编辑和 OpenAI 视频任务 |
-| Google | Gemini 图片模型 | Gemini 图片生成和参考图生成 |
+| OpenAI | `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5`、`sora-2`、`sora-2-pro` | 部分官方图片生成/编辑与文生视频工作流 |
+| Google | Gemini 图片模型 | 部分 Gemini Interactions API 图片生成工作流 |
 | Qwen / Wan | Qwen 图片模型、`wan2.7` | 文生图、图片编辑、文/图生视频 |
 | 火山 Doubao | Seedream、Seedance 模型 | 国内区域图片和视频生成工作流 |
 | HappyHorse | `happy-horse` | 通过自定义 provider facade 进行视频生成和编辑 |
@@ -162,6 +162,7 @@ const client = createMediaRouter({
 
 - 中文快速开始：[docs/zh-CN/getting-started.md](./docs/zh-CN/getting-started.md)
 - English quick start：[docs/en/getting-started.md](./docs/en/getting-started.md)
+- Provider 兼容性：[docs/zh-CN/provider-compatibility.md](./docs/zh-CN/provider-compatibility.md) · [English](./docs/en/provider-compatibility.md)
 - 发布流程：[docs/zh-CN/releasing.md](./docs/zh-CN/releasing.md)
 - Provider 开发指南：[packages/providers/README.md](./packages/providers/README.md)
 - 仓库协作说明：[CONTRIBUTING.md](./CONTRIBUTING.md)

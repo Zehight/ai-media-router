@@ -1,11 +1,15 @@
 # @miragari/ai-media-router
 
-One TypeScript API for OpenAI image generation, Gemini image models, Qwen/Wan
+One TypeScript API with built-in direct-HTTP adapters for selected OpenAI image/video, Gemini image, Qwen/Wan
 video, Volcengine Doubao/Seedance, HappyHorse, and custom media providers.
 
 Use this package when your product needs image or video generation across more
 than one provider and you do not want provider SDK details leaking into your
 business layer.
+
+## Compatibility
+
+The built-in adapters are direct HTTP implementations of selected provider workflows. Their supported inputs, model IDs, API families, and known exclusions are documented in the repository [provider compatibility matrix](../../docs/en/provider-compatibility.md). Use a custom provider for file-upload lifecycles, proxies, regional endpoints, or APIs not covered there.
 
 ## Install
 
@@ -25,8 +29,8 @@ npm install @miragari/ai-media-router
 
 | Provider | Built-in models | Best fit today |
 | --- | --- | --- |
-| OpenAI | `gpt-image-1`, `gpt-image-2`, `sora-2` | image generation/editing and OpenAI video jobs |
-| Google | Gemini image models | Gemini image generation with references |
+| OpenAI | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `sora-2`, `sora-2-pro` | selected official image generation/editing and text-to-video workflows |
+| Google | Gemini image models | selected Gemini Interactions API image-generation workflows |
 | Qwen / Wan | Qwen image models, `wan2.7` | text-to-image, image editing, text/image-to-video |
 | Volcengine Doubao | Seedream and Seedance models | China-region image and video generation workflows |
 | HappyHorse | `happy-horse` | video generation and editing through a custom provider facade |
