@@ -359,6 +359,16 @@ async function parseHttpResponse<
 }
 
 function attachHttpResponseMetadata(
+  output: ProviderCreateOutput,
+  context: HttpRuntimeContext,
+  metadata: HttpResponseMetadata,
+): ProviderCreateOutput
+function attachHttpResponseMetadata(
+  output: GenerationJob,
+  context: HttpRuntimeContext,
+  metadata: HttpResponseMetadata,
+): GenerationJob
+function attachHttpResponseMetadata(
   output: ProviderCreateOutput | GenerationJob,
   context: HttpRuntimeContext,
   metadata: HttpResponseMetadata,

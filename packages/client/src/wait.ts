@@ -92,7 +92,8 @@ export async function waitForJob(input: {
       }),
     )
   }
-  if (!input.runtime.plugin.driver.poll) {
+  const poll = input.runtime.plugin.driver.poll
+  if (!poll) {
     throw new MediaRouterException(
       createMediaRouterError("BAD_REQUEST", "Provider does not support status polling", {
         provider: job.provider,
@@ -106,7 +107,7 @@ export async function waitForJob(input: {
     throwIfAborted(input.options?.signal)
     try {
       job = normalizeProviderJob(
-        await runtime.plugin.driver.poll({ ...runtime, job }),
+        await poll({ ...runtime, job }),
         {
           provider: job.provider,
           providerId: job.providerId,
