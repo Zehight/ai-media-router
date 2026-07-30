@@ -17,6 +17,7 @@ import { builtinProviderPlugins } from "./builtin.js"
 const builtinProviderEnvKeys = {
   openai: ["OPENAI_API_KEY"],
   google: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+  "google-veo": ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
   qwen: ["DASHSCOPE_API_KEY", "QWEN_API_KEY"],
   happyhorse: ["FAL_KEY", "FAL_API_KEY"],
   volcengine: ["ARK_API_KEY", "VOLCENGINE_API_KEY"],
@@ -255,6 +256,7 @@ function topLevelApiKey(
 function envProviders(options: BuiltinMediaRouterOptions): MediaRouterOptions["providers"] {
   const discovered = Object.fromEntries(
     (Object.keys(builtinProviderEnvKeys) as BuiltinProviderName[])
+      .filter((provider) => provider !== "google-veo")
       .map((provider) => [provider, envApiKey(provider)] as const)
       .filter(([, apiKey]) => apiKey),
   )

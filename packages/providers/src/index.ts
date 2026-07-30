@@ -70,6 +70,7 @@ export type {
   BuiltinProviderName,
 } from "./media-router.js"
 export { googleProvider } from "./google/index.js"
+export { googleVeoProvider } from "./google-veo/index.js"
 export { happyhorseProvider } from "./happyhorse/index.js"
 export { openaiProvider } from "./openai/index.js"
 export { qwenProvider } from "./qwen/index.js"

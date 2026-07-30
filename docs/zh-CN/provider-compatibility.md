@@ -28,6 +28,19 @@ AI Media Router 为部分官方 REST 工作流提供**直接 HTTP 适配器**。
 
 `count > 1` 使用 router 端的拆分请求，并非 provider 原子批处理。每个结果都可能独立成功或失败，且按独立 provider 请求计费。
 
+## Google Veo
+
+- **内置 provider ID：**`google-veo`
+- **API 地址：**`https://generativelanguage.googleapis.com/v1beta`
+- **认证方式：**`x-goog-api-key: $GOOGLE_API_KEY`（router 也识别 `GEMINI_API_KEY`）
+- **API 路线：**[Veo `predictLongRunning`](https://ai.google.dev/gemini-api/docs/veo)，与 Gemini 图片 Interactions API 分离。
+
+| 工作流 | 内置模型 | 支持的输入与选项 | 该适配器未实现 |
+| --- | --- | --- | --- |
+| 异步视频生成 | `veo-3.1-generate-preview`、`veo-3.1-fast-generate-preview`、`veo-3.1-lite-generate-preview` | prompt、内联 base64/bytes 首帧、可选末帧、非 Lite 模型最多 3 张参考图、`16:9`/`9:16`、4/6/8 秒、模型允许时的 720p/1080p/4k | Google Files API 上传、任意 URL/本地文件输入、音频输入、视频延长、取消、Veo 3.1 preview 之外的模型 |
+
+适配器会轮询 Google 长任务，并使用 API key 下载完成视频的字节。Veo 结果文件有上游保留期限，生成后应尽快下载并持久化。
+
 ## 验证策略
 
 - 常规测试使用确定性的 HTTP harness，不生成付费媒体，也不需要 provider 凭据。

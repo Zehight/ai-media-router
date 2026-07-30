@@ -25,6 +25,7 @@ AI Media Router is for product teams that do not want image and video generation
 | --- | --- | --- |
 | OpenAI | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `sora-2`, `sora-2-pro` | selected official image generation/editing and text-to-video workflows |
 | Google | Gemini image models | selected Gemini Interactions API image-generation workflows |
+| Google Veo | Veo 3.1 preview video models | selected Gemini `predictLongRunning` video-generation workflows |
 | Qwen / Wan | Qwen image models, `wan2.7` | text-to-image, image editing, text/image-to-video |
 | Volcengine Doubao | Seedream and Seedance models | China-region image and video generation workflows |
 | HappyHorse | `happy-horse` | video generation and editing through a custom provider facade |

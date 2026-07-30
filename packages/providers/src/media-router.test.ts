@@ -8,6 +8,7 @@ describe("createMediaRouter", () => {
   it("uses the same builtin plugin map exported by the package", () => {
     expect(Object.keys(builtinProviderPlugins).sort()).toEqual([
       "google",
+      "google-veo",
       "happyhorse",
       "openai",
       "qwen",
@@ -26,6 +27,9 @@ describe("createMediaRouter", () => {
     })
     expect(builtinProviderPlugins.google.defaultModels).toMatchObject({
       image: "gemini-3.1-flash-image",
+    })
+    expect(builtinProviderPlugins["google-veo"].defaultModels).toMatchObject({
+      video: "veo-3.1-generate-preview",
     })
     expect(builtinProviderPlugins.happyhorse.defaultModels).toMatchObject({
       video: "happy-horse",
@@ -60,6 +64,49 @@ describe("createMediaRouter", () => {
     })
     expect(calls[0]).toMatchObject({
       url: "https://api.openai.com/v1/images/generations",
+    })
+  })
+
+  it("discovers the image adapter for a shared Google credential unless Veo is selected", async () => {
+    await withProviderEnv({ GOOGLE_API_KEY: "google-secret" }, async () => {
+      const calls: string[] = []
+      const client = createMediaRouter({
+        fetch: async (url) => {
+          calls.push(String(url))
+          return new Response(
+            JSON.stringify({ output_image: { type: "image", data: "aW1hZ2U=", mime_type: "image/png" } }),
+            { status: 200 },
+          )
+        },
+      })
+
+      await expect(client.generateImage("a clean product shot")).resolves.toMatchObject({
+        provider: "google",
+        model: "gemini-3.1-flash-image",
+      })
+      expect(calls[0]).toBe("https://generativelanguage.googleapis.com/v1beta/interactions")
+    })
+  })
+
+  it("selects Google Veo from the shared Google credential", async () => {
+    await withProviderEnv({ GOOGLE_API_KEY: "google-secret" }, async () => {
+      const calls: string[] = []
+      const client = createMediaRouter({
+        provider: "google-veo",
+        fetch: async (url) => {
+          calls.push(String(url))
+          return new Response(JSON.stringify({ name: "operations/video_1" }), { status: 200 })
+        },
+      })
+
+      await expect(client.createVideo("a cinematic sunrise")).resolves.toMatchObject({
+        provider: "google-veo",
+        model: "veo-3.1-generate-preview",
+        status: "queued",
+      })
+      expect(calls[0]).toBe(
+        "https://generativelanguage.googleapis.com/v1beta/models/veo-3.1-generate-preview:predictLongRunning",
+      )
     })
   })
 

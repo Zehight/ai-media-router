@@ -25,6 +25,7 @@ AI Media Router 适合不想把图片/视频生成逻辑散落在各家 SDK、we
 | --- | --- | --- |
 | OpenAI | `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5`、`sora-2`、`sora-2-pro` | 部分官方图片生成/编辑与文生视频工作流 |
 | Google | Gemini 图片模型 | 部分 Gemini Interactions API 图片生成工作流 |
+| Google Veo | Veo 3.1 preview 视频模型 | 部分 Gemini `predictLongRunning` 视频生成工作流 |
 | Qwen / Wan | Qwen 图片模型、`wan2.7` | 文生图、图片编辑、文/图生视频 |
 | 火山 Doubao | Seedream、Seedance 模型 | 国内区域图片和视频生成工作流 |
 | HappyHorse | `happy-horse` | 通过自定义 provider facade 进行视频生成和编辑 |

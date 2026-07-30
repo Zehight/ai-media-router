@@ -28,6 +28,19 @@ AI Media Router ships **direct HTTP adapters** for selected official provider RE
 
 `count > 1` uses router-side request splitting: it is not a provider-native atomic batch. Each result can succeed or fail independently and is billed as an independent provider request.
 
+## Google Veo
+
+- **Built-in provider ID:** `google-veo`
+- **API base URL:** `https://generativelanguage.googleapis.com/v1beta`
+- **Authentication:** `x-goog-api-key: $GOOGLE_API_KEY` (the router also recognizes `GEMINI_API_KEY`)
+- **API family:** [Veo `predictLongRunning`](https://ai.google.dev/gemini-api/docs/veo), which is distinct from the Gemini image Interactions API.
+
+| Workflow | Built-in models | Supported inputs and options | Not implemented by this adapter |
+| --- | --- | --- | --- |
+| Async video generation | `veo-3.1-generate-preview`, `veo-3.1-fast-generate-preview`, `veo-3.1-lite-generate-preview` | prompt, inline base64/bytes first image, optional last frame, up to 3 reference images for non-Lite models, `16:9`/`9:16`, 4/6/8 seconds, 720p/1080p and 4k where the model permits | Google Files API upload, arbitrary URL/local-file inputs, audio inputs, video extension, cancellation, models outside Veo 3.1 preview |
+
+The adapter polls the Google long-running operation and downloads completed video bytes with the API key. Veo result files have upstream retention limits; download and persist results promptly.
+
 ## Validation policy
 
 - The normal test suite uses deterministic HTTP harness tests and does **not** create billable media or require provider credentials.
