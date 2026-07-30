@@ -73,6 +73,8 @@ const imageToVideoAction = {
     "input.images",
     "input.video",
     "input.audio",
+    "options.width",
+    "options.height",
     "options.duration",
     "options.seed",
     "providerOptions.prompt_extend",

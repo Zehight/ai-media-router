@@ -17,6 +17,7 @@ import {
   isVideoRequest,
   mediaInputToInlineBase64,
   requirePrompt,
+  requestedUsage,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -119,15 +120,19 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
           unsupportedInput(context, "input.images", "Volcengine image facade supports one reference image")
         }
         assertNoUnusedMediaInputs(context, ["referenceImage"])
+        const width = dimensions?.fmtWidth ?? dimensions?.width
+        const height = dimensions?.fmtHeight ?? dimensions?.height
         return stripUndefined({
           model: context.request.model,
           prompt: requirePrompt(context),
           image: images[0] ? arkImageValue(images[0]) : undefined,
-          size: firstDefined(
-            dimensions?.providerSize as string | undefined,
-            dimensions?.size,
-            dimensions?.resolutionTier,
-          ),
+          size: width && height
+            ? `${width}x${height}`
+            : firstDefined(
+                dimensions?.providerSize as string | undefined,
+                dimensions?.size,
+                dimensions?.resolutionTier,
+              ),
           response_format: "url",
           watermark: false,
           ...context.request.providerOptions,
@@ -144,6 +149,7 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
             ? pendingStatus(helpers.statusFrom(task.status, { context }), "running")
             : "queued",
           raw: response,
+          usage: requestedUsage(context),
           pollAfterMs: 5000,
         })
       }
@@ -153,6 +159,7 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
         context,
         assets: assetsFromImageData(image.data, context),
         raw: response,
+        usage: requestedUsage(context),
       })
     },
   },

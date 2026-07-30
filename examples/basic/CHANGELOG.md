@@ -1,5 +1,14 @@
 # @miragari/example-basic
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [46727a6]
+- Updated dependencies
+- Updated dependencies [6e3acc8]
+  - @miragari/ai-media-router@0.3.0
+
 ## 0.1.5
 
 ### Patch Changes

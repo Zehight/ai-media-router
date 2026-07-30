@@ -12,6 +12,59 @@ const model = {
 }
 
 describe("MediaRouter error normalization", () => {
+  it("forwards idempotency keys and assigns a stable SDK request id", async () => {
+    let received: { requestId?: string; idempotencyKey?: string } | undefined
+    const router = new MediaRouter({
+      plugins: {
+        custom: {
+          id: "custom",
+          displayName: "Custom",
+          models: { image: model },
+          driver: {
+            async create(context) {
+              received = {
+                requestId: context.requestId,
+                idempotencyKey: context.idempotencyKey,
+              }
+              return {
+                kind: "completed",
+                result: {
+                  id: "result_1",
+                  jobId: "job_1",
+                  type: "image",
+                  provider: context.provider,
+                  providerId: context.providerId,
+                  model: context.request.model,
+                  status: "succeeded",
+                  assets: [{ type: "image", url: "https://cdn.example.com/a.png" }],
+                },
+              }
+            },
+          },
+        },
+      },
+      providers: { customProxy: { plugin: "custom" } },
+    })
+
+    const job = await router.createImage({
+      prompt: "test",
+      provider: "customProxy",
+      model: "image",
+      idempotencyKey: "generation_123",
+    })
+
+    expect(received).toMatchObject({ idempotencyKey: "generation_123" })
+    expect(received?.requestId).toMatch(/^mr_request_/)
+    expect(job).toMatchObject({
+      idempotencyKey: "generation_123",
+      requestId: received?.requestId,
+      result: {
+        idempotencyKey: "generation_123",
+        requestId: received?.requestId,
+      },
+    })
+  })
+
   it("adds job timestamps for completed provider outputs", async () => {
     const router = new MediaRouter({
       plugins: {
@@ -1910,3 +1963,114 @@ function request() {
     input: { prompt: "test" },
   }
 }
+
+describe("ignored shared field warnings", () => {
+  const declaredModel = {
+    id: "image",
+    type: "image" as const,
+    async: false,
+    capabilities: {
+      actions: {
+        generate: { consumes: ["input.prompt", "options.width", "options.height"] },
+      },
+    },
+  }
+
+  it("attaches warnings to synchronous results for unconsumed fields", async () => {
+    const plugin = completedPlugin()
+    plugin.models = { image: declaredModel }
+    const router = new MediaRouter({
+      plugins: { custom: plugin },
+      providers: { customProxy: { plugin: "custom" } },
+    })
+
+    const result = await router.generateImage({
+      prompt: "test",
+      negativePrompt: "blurry",
+      options: { width: 1024, height: 1024, quality: "high" },
+      provider: "customProxy",
+      model: "image",
+    })
+
+    expect(result.warnings).toHaveLength(2)
+    expect(result.warnings?.map((warning) => warning.message).join("\n")).toContain(
+      "options.quality",
+    )
+    expect(result.warnings?.map((warning) => warning.message).join("\n")).toContain(
+      "input.negativePrompt",
+    )
+  })
+
+  it("carries warnings across the async create/status/wait lifecycle", async () => {
+    const router = new MediaRouter({
+      plugins: {
+        custom: {
+          id: "custom",
+          displayName: "Custom",
+          models: { image: { ...declaredModel, async: true } },
+          driver: {
+            async create(context) {
+              return {
+                kind: "pending",
+                job: {
+                  id: "job_1",
+                  type: "image",
+                  provider: context.provider,
+                  providerId: context.providerId,
+                  model: context.request.model,
+                  status: "queued",
+                },
+              }
+            },
+            async poll(context) {
+              return {
+                ...context.job,
+                status: "succeeded",
+                result: {
+                  id: "result_1",
+                  jobId: context.job.id,
+                  type: "image",
+                  provider: context.job.provider,
+                  providerId: context.job.providerId,
+                  model: context.job.model,
+                  status: "succeeded",
+                  assets: [{ type: "image", url: "https://cdn.example.com/a.png" }],
+                },
+              }
+            },
+          },
+        },
+      },
+      providers: { customProxy: { plugin: "custom" } },
+    })
+
+    const job = await router.createImage({
+      prompt: "test",
+      options: { width: 1024, height: 1024, seed: 3 },
+      provider: "customProxy",
+      model: "image",
+    })
+    expect(job.warnings).toHaveLength(1)
+
+    const result = await router.wait(job, { intervalMs: 1 })
+    expect(result.warnings).toHaveLength(1)
+    expect(result.warnings?.[0]?.message).toContain("options.seed")
+  })
+
+  it("produces no warnings when models omit consumes declarations", async () => {
+    const router = new MediaRouter({
+      plugins: { custom: completedPlugin() },
+      providers: { customProxy: { plugin: "custom" } },
+    })
+
+    const result = await router.generateImage({
+      prompt: "test",
+      negativePrompt: "blurry",
+      options: { quality: "high" },
+      provider: "customProxy",
+      model: "image",
+    })
+
+    expect(result.warnings).toBeUndefined()
+  })
+})

@@ -66,6 +66,14 @@ export type ProviderInstanceConfig = {
   headers?: Record<string, string>
   models?: Record<string, Partial<ModelDefinition>>
   options?: Record<string, unknown>
+  request?: {
+    timeoutMs?: number
+  }
+}
+
+export type ProviderRequestControl = {
+  timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export type ProviderRuntimeContext = {
@@ -74,6 +82,7 @@ export type ProviderRuntimeContext = {
   plugin: ProviderPlugin
   config: ProviderInstanceConfig
   fetch: typeof fetch
+  requestControl?: ProviderRequestControl
   resolved: {
     dimensions?: ResolvedDimensions
   }
@@ -82,6 +91,8 @@ export type ProviderRuntimeContext = {
 export type ProviderCreateContext = ProviderRuntimeContext & {
   request: GenerationRequest
   model: ModelDefinition
+  requestId: string
+  idempotencyKey?: string
 }
 
 export type ProviderPollContext = ProviderRuntimeContext & {

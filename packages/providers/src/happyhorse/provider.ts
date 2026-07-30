@@ -14,6 +14,7 @@ import {
   describeMediaInput,
   mediaInputToInlineBase64,
   requirePrompt,
+  requestedUsage,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -98,6 +99,7 @@ export const happyhorseProvider = defineProvider({
         },
         status: "queued",
         raw: response,
+        usage: requestedUsage(context),
         pollAfterMs: 5000,
       })
     },

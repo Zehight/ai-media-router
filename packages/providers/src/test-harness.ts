@@ -65,6 +65,9 @@ export function createProviderHarness(input: {
     plugin: input.plugin,
     config,
     fetch: fetch as typeof globalThis.fetch,
+    requestControl: {
+      timeoutMs: config.request?.timeoutMs,
+    },
     resolved: {
       dimensions: input.dimensions ?? defaultDimensions(),
     },
@@ -85,6 +88,8 @@ export function createProviderHarness(input: {
         ...runtime,
         request,
         model: resolvedModel,
+        requestId: "mr_request_test",
+        idempotencyKey: request.idempotencyKey,
       } as ProviderCreateContext
     },
     pollContext(job: GenerationJob): ProviderPollContext {

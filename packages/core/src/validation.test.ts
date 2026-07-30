@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { MediaRouterException } from "./errors.js"
 import type { ModelDefinition } from "./provider.js"
-import { validateGenerationRequest } from "./validation.js"
+import { collectIgnoredRequestFieldWarnings, validateGenerationRequest } from "./validation.js"
 
 const imageModel: ModelDefinition = {
   id: "image-model",
@@ -291,5 +291,72 @@ describe("validateGenerationRequest", () => {
         },
       }),
     ).not.toThrow()
+  })
+})
+
+describe("collectIgnoredRequestFieldWarnings", () => {
+  const declaredModel: ModelDefinition = {
+    id: "image-model",
+    type: "image",
+    async: false,
+    capabilities: {
+      actions: {
+        generate: {
+          consumes: ["input.prompt", "options.width", "options.height"],
+        },
+      },
+      count: { supported: false, max: 1, strategy: "split" },
+    },
+  }
+
+  it("warns for shared fields the action does not consume", () => {
+    const warnings = collectIgnoredRequestFieldWarnings(
+      {
+        provider: "p",
+        model: "image-model",
+        type: "image",
+        input: { prompt: "test", negativePrompt: "blurry" },
+        options: { width: 1024, height: 1024, quality: "high" },
+      },
+      declaredModel,
+    )
+
+    expect(warnings).toHaveLength(2)
+    expect(warnings.map((warning) => warning.message).join("\n")).toContain("options.quality")
+    expect(warnings.map((warning) => warning.message).join("\n")).toContain("input.negativePrompt")
+    expect(warnings[0]).toMatchObject({ kind: "MediaRouterError", provider: "p", retryable: false })
+  })
+
+  it("treats split count and supportsSeed as consumed", () => {
+    const warnings = collectIgnoredRequestFieldWarnings(
+      {
+        provider: "p",
+        model: "image-model",
+        type: "image",
+        input: { prompt: "test" },
+        options: { count: 4, seed: 7 },
+      },
+      {
+        ...declaredModel,
+        capabilities: { ...declaredModel.capabilities, supportsSeed: true },
+      },
+    )
+
+    expect(warnings).toHaveLength(0)
+  })
+
+  it("returns no warnings when the action declares no consumes list", () => {
+    const warnings = collectIgnoredRequestFieldWarnings(
+      {
+        provider: "p",
+        model: "image-model",
+        type: "image",
+        input: { prompt: "test", negativePrompt: "blurry" },
+        options: { quality: "high" },
+      },
+      { id: "image-model", type: "image", async: false },
+    )
+
+    expect(warnings).toHaveLength(0)
   })
 })

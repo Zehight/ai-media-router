@@ -2,6 +2,7 @@ import {
   createMediaRouterError,
   defineProvider,
   type GenerationJob,
+  type GenerationResult,
   type GenerationStatus,
   type MediaRouterErrorCode,
   type ModelDefinition,
@@ -48,6 +49,8 @@ export type HttpRequestSpec<TContext> = {
   body?: (context: TContext) => unknown
   query?: (context: TContext) => Record<string, string | number | boolean | undefined>
   headers?: (context: TContext) => Record<string, string | undefined>
+  /** Provider-specific header used to forward a caller-supplied idempotency key. */
+  idempotencyKeyHeader?: string
   contentType?: string | false
   serializeBody?: (
     input: BodySerializationInput<TContext>,
@@ -69,6 +72,14 @@ export type HttpResponseParseInput<TContext> = {
   text: string
   context: TContext
 }
+
+export type HttpResponseMetadata = {
+  statusCode: number
+  providerRequestId?: string
+  retryAfterMs?: number
+}
+
+const SENSITIVE_FIELD = /(?:authorization|api[_-]?key|token|secret|signature|password|access[_-]?key)/i
 
 export type HttpOutputHelpers = {
   statusFrom: (
@@ -101,6 +112,7 @@ export type HttpProviderDefinition<
       response: TCreateResponse,
       context: ProviderCreateContext,
       helpers: HttpOutputHelpers,
+      metadata: HttpResponseMetadata,
     ) => ProviderCreateOutput
   }
   poll?: {
@@ -109,6 +121,7 @@ export type HttpProviderDefinition<
       response: TPollResponse,
       context: ProviderPollContext,
       helpers: HttpOutputHelpers,
+      metadata: HttpResponseMetadata,
     ) => GenerationJob | Promise<GenerationJob>
   }
   cancel?: {
@@ -117,6 +130,7 @@ export type HttpProviderDefinition<
       response: TCancelResponse,
       context: ProviderCancelContext,
       helpers: HttpOutputHelpers,
+      metadata: HttpResponseMetadata,
     ) => void | Promise<void>
   }
 }
@@ -140,28 +154,36 @@ export function defineHttpProvider<
     models: definition.models,
     driver: {
       async create(context) {
-        const response = await request<TCreateResponse, ProviderCreateContext>(
+        const response = await requestWithMetadata<TCreateResponse, ProviderCreateContext>(
           context,
           definition.create.request,
         )
-        return definition.create.output(response, context, helpers)
+        return attachHttpResponseMetadata(
+          definition.create.output(response.data, context, helpers, response.metadata),
+          context,
+          response.metadata,
+        )
       },
       poll: poll
         ? async (context) => {
-            const response = await request<TPollResponse, ProviderPollContext>(
+            const response = await requestWithMetadata<TPollResponse, ProviderPollContext>(
               context,
               poll.request,
             )
-            return poll.output(response, context, helpers)
+            return attachHttpResponseMetadata(
+              await poll.output(response.data, context, helpers, response.metadata),
+              context,
+              response.metadata,
+            )
           }
         : undefined,
       cancel: cancel
         ? async (context) => {
-            const response = await request<TCancelResponse, ProviderCancelContext>(
+            const response = await requestWithMetadata<TCancelResponse, ProviderCancelContext>(
               context,
               cancel.request,
             )
-            await cancel.output?.(response, context, helpers)
+            await cancel.output?.(response.data, context, helpers, response.metadata)
           }
         : undefined,
       normalizeError(error, { request, job, runtime }) {
@@ -251,6 +273,16 @@ export async function request<
   context: TContext,
   spec: HttpRequestSpec<TContext>,
 ): Promise<T> {
+  return (await requestWithMetadata<T, TContext>(context, spec)).data
+}
+
+async function requestWithMetadata<
+  T,
+  TContext extends HttpRuntimeContext = HttpRuntimeContext,
+>(
+  context: TContext,
+  spec: HttpRequestSpec<TContext>,
+): Promise<{ data: T; metadata: HttpResponseMetadata }> {
   const path = typeof spec.path === "function" ? spec.path(context) : spec.path
   const url = applyAuthToUrl(context, providerUrl(context, path))
   const query = spec.query?.(context)
@@ -265,16 +297,28 @@ export async function request<
     spec.contentType === undefined
       ? inferContentType(body, serializedBody)
       : spec.contentType
-  const response = await context.fetch(url, {
-    method,
-    headers: {
-      ...authHeaders(context),
-      ...(serializedBody == null || !contentType ? {} : { "Content-Type": contentType }),
-      ...definedHeaders(spec.headers?.(context)),
-    },
-    body: serializedBody,
-  })
-  return parseHttpResponse<T, TContext>(response, context, spec)
+  const requestControl = requestAbortControl(context)
+  try {
+    let response: Response
+    try {
+      response = await context.fetch(url, {
+        method,
+        headers: {
+          ...authHeaders(context),
+          ...(serializedBody == null || !contentType ? {} : { "Content-Type": contentType }),
+          ...definedHeaders(spec.headers?.(context)),
+          ...idempotencyHeader(context, spec),
+        },
+        body: serializedBody,
+        signal: requestControl.signal,
+      })
+    } catch (error) {
+      throw createTransportError(error, context, requestControl.timedOut())
+    }
+    return await parseHttpResponse<T, TContext>(response, context, spec)
+  } finally {
+    requestControl.dispose()
+  }
 }
 
 async function parseHttpResponse<
@@ -284,9 +328,10 @@ async function parseHttpResponse<
   response: Response,
   context: TContext,
   spec: HttpRequestSpec<TContext>,
-): Promise<T> {
+): Promise<{ data: T; metadata: HttpResponseMetadata }> {
   const text = await response.text()
   const input = { response, text, context }
+  const metadata = responseMetadata(response)
   if (!response.ok) {
     const raw = spec.parseError
       ? await parseWithFallback(() => spec.parseError?.(input), text)
@@ -296,15 +341,209 @@ async function parseHttpResponse<
       `Provider request failed with status ${response.status}`
     throw createMediaRouterError(errorCodeFromStatus(response.status, raw), message, {
       provider: context.provider,
+      requestId: "request" in context ? context.requestId : context.job.requestId,
       retryable: retryableFromStatus(response.status),
       statusCode: response.status,
-      raw,
+      providerRequestId: metadata.providerRequestId,
+      retryAfterMs: metadata.retryAfterMs,
+      raw: redactSensitiveData(raw),
     })
   }
   if (spec.parseResponse) {
-    return spec.parseResponse(input) as T | Promise<T>
+    return {
+      data: await spec.parseResponse(input) as T,
+      metadata,
+    }
   }
-  return parseJsonText(text) as T
+  return { data: parseJsonText(text) as T, metadata }
+}
+
+function attachHttpResponseMetadata(
+  output: ProviderCreateOutput | GenerationJob,
+  context: HttpRuntimeContext,
+  metadata: HttpResponseMetadata,
+): ProviderCreateOutput | GenerationJob {
+  const inherited = "request" in context
+    ? {
+        requestId: context.requestId,
+        idempotencyKey: context.idempotencyKey,
+      }
+    : {
+        requestId: context.job.requestId,
+        idempotencyKey: context.job.idempotencyKey,
+      }
+  if ("kind" in output) {
+    if (output.kind === "completed") {
+      return {
+        kind: "completed",
+        result: withResponseMetadata(output.result, inherited, metadata),
+      }
+    }
+    return {
+      kind: "pending",
+      job: {
+        ...output.job,
+        requestId: output.job.requestId ?? inherited.requestId,
+        idempotencyKey: output.job.idempotencyKey ?? inherited.idempotencyKey,
+        providerRequestId: output.job.providerRequestId ?? metadata.providerRequestId,
+      },
+    }
+  }
+  return {
+    ...output,
+    requestId: output.requestId ?? inherited.requestId,
+    idempotencyKey: output.idempotencyKey ?? inherited.idempotencyKey,
+    providerRequestId: output.providerRequestId ?? metadata.providerRequestId,
+    result: output.result
+      ? withResponseMetadata(output.result, inherited, metadata)
+      : output.result,
+  }
+}
+
+function withResponseMetadata(
+  result: GenerationResult,
+  inherited: { requestId?: string; idempotencyKey?: string },
+  metadata: HttpResponseMetadata,
+): GenerationResult {
+  return {
+    ...result,
+    requestId: result.requestId ?? inherited.requestId,
+    idempotencyKey: result.idempotencyKey ?? inherited.idempotencyKey,
+    providerRequestId: result.providerRequestId ?? metadata.providerRequestId,
+  }
+}
+
+function idempotencyHeader<TContext extends HttpRuntimeContext>(
+  context: TContext,
+  spec: HttpRequestSpec<TContext>,
+): Record<string, string> {
+  if (!("request" in context) || !context.idempotencyKey || !spec.idempotencyKeyHeader) {
+    return {}
+  }
+  return { [spec.idempotencyKeyHeader]: context.idempotencyKey }
+}
+
+function responseMetadata(response: Response): HttpResponseMetadata {
+  return {
+    statusCode: response.status,
+    providerRequestId: providerRequestIdFromHeaders(response.headers),
+    retryAfterMs: retryAfterMs(response.headers.get("retry-after")),
+  }
+}
+
+function providerRequestIdFromHeaders(headers: Headers): string | undefined {
+  for (const name of ["x-request-id", "request-id", "x-amzn-requestid", "x-guploader-uploadid"]) {
+    const value = headers.get(name)
+    if (value) return value
+  }
+  return undefined
+}
+
+function retryAfterMs(value: string | null): number | undefined {
+  if (!value) return undefined
+  const seconds = Number(value)
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000)
+  const timestamp = Date.parse(value)
+  if (!Number.isFinite(timestamp)) return undefined
+  return Math.max(0, timestamp - Date.now())
+}
+
+function requestAbortControl(context: ProviderRuntimeContext): {
+  signal?: AbortSignal
+  timedOut: () => boolean
+  dispose: () => void
+} {
+  const source = context.requestControl?.signal
+  const timeoutMs = context.requestControl?.timeoutMs
+  if (!source && (timeoutMs == null || timeoutMs <= 0)) {
+    return { signal: undefined, timedOut: () => false, dispose: () => undefined }
+  }
+  const controller = new AbortController()
+  let timedOut = false
+  const abortFromSource = () => controller.abort(source?.reason)
+  if (source?.aborted) abortFromSource()
+  else source?.addEventListener("abort", abortFromSource, { once: true })
+  const timer = timeoutMs != null && timeoutMs > 0
+    ? setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, timeoutMs)
+    : undefined
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    dispose: () => {
+      if (timer) clearTimeout(timer)
+      source?.removeEventListener("abort", abortFromSource)
+    },
+  }
+}
+
+function createTransportError(
+  error: unknown,
+  context: HttpRuntimeContext,
+  timedOut: boolean,
+) {
+  const isCreate = "request" in context
+  const aborted = context.requestControl?.signal?.aborted && !timedOut
+  return createMediaRouterError(
+    aborted ? "ABORTED" : timedOut ? "TIMEOUT" : isCreate ? "SUBMISSION_UNKNOWN" : "PROVIDER_ERROR",
+    aborted
+      ? "Provider request was aborted"
+      : timedOut
+      ? "Provider request timed out"
+      : isCreate
+        ? "Provider submission outcome is unknown"
+        : "Provider request failed before receiving a response",
+    {
+      provider: context.provider,
+      model: contextModel(context),
+      retryable: !aborted && (!isCreate || timedOut),
+      requestId: isCreate ? context.requestId : context.job.requestId,
+      submissionUnknown: isCreate && !timedOut,
+      raw: redactSensitiveData(error),
+    },
+  )
+}
+
+/** Returns a log-safe copy of HTTP diagnostics without credentials or signed URL parameters. */
+export function redactSensitiveData(value: unknown): unknown {
+  return redactValue(value, new WeakSet<object>())
+}
+
+function redactValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === "string") return redactString(value)
+  if (value instanceof Error) {
+    return { name: value.name, message: redactString(value.message) }
+  }
+  if (!value || typeof value !== "object") return value
+  if (seen.has(value)) return "[Circular]"
+  seen.add(value)
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, seen))
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+    return String(value)
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SENSITIVE_FIELD.test(key) ? "[REDACTED]" : redactValue(item, seen),
+    ]),
+  )
+}
+
+function redactString(value: string): string {
+  try {
+    const url = new URL(value)
+    for (const key of [...url.searchParams.keys()]) {
+      if (SENSITIVE_FIELD.test(key)) url.searchParams.set(key, "[REDACTED]")
+    }
+    return url.toString()
+  } catch {
+    return value.replace(
+      /(\b(?:api[_-]?key|token|secret|signature|password|access[_-]?key)=)[^&#\s]*/gi,
+      "$1[REDACTED]",
+    )
+  }
 }
 
 async function serializeRequestBody<

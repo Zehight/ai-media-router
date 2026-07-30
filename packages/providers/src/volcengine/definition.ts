@@ -1,4 +1,28 @@
-import type { GenerationStatus, ModelDefinition } from "@miragari/ai-media-router-core"
+import type { DimensionCapabilities, GenerationStatus, ModelDefinition } from "@miragari/ai-media-router-core"
+
+const seedreamPixelDimensions: DimensionCapabilities = {
+  image: {
+    sizeFormat: "x",
+    pixelMultiple: 16,
+    strictPixelMultiple: true,
+    minPixels: 2560 * 1440,
+    maxPixels: 4096 * 4096,
+    minAspectRatio: 1 / 16,
+    maxAspectRatio: 16,
+  },
+}
+
+const seedreamProPixelDimensions: DimensionCapabilities = {
+  image: {
+    sizeFormat: "x",
+    pixelMultiple: 16,
+    strictPixelMultiple: true,
+    minPixels: 1280 * 720,
+    maxPixels: 2048 * 2048 * 1.1025,
+    minAspectRatio: 1 / 16,
+    maxAspectRatio: 16,
+  },
+}
 
 export const volcengineModels: Record<string, ModelDefinition> = {
   "doubao-seedream-4-5-251128": {
@@ -16,10 +40,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
           consumes: ["input.prompt", "input.images", "options.width", "options.height"],
         },
       },
-      dimensions: {
-        aspectRatios: ["1:1", "16:9", "9:16", "4:3", "3:4", "21:9"],
-        image: { resolutionTiers: ["1K", "2K", "3K", "4K"] },
-      },
+      dimensions: seedreamPixelDimensions,
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 1,
     },
@@ -39,10 +60,47 @@ export const volcengineModels: Record<string, ModelDefinition> = {
           consumes: ["input.prompt", "input.images", "options.width", "options.height"],
         },
       },
-      dimensions: {
-        aspectRatios: ["1:1", "16:9", "9:16", "4:3", "3:4", "21:9"],
-        image: { resolutionTiers: ["1K", "2K", "3K", "4K"] },
+      dimensions: seedreamPixelDimensions,
+      count: { supported: false, max: 1, strategy: "split" },
+      maxImages: 1,
+    },
+  },
+  "doubao-seedream-5-0-lite-260128": {
+    id: "doubao-seedream-5-0-lite-260128",
+    type: "image",
+    async: false,
+    capabilities: {
+      actions: {
+        generate: {
+          description: "Generate images from prompt text.",
+          consumes: ["input.prompt", "options.width", "options.height"],
+        },
+        reference: {
+          description: "Generate images using prompt text and one reference image.",
+          consumes: ["input.prompt", "input.images", "options.width", "options.height"],
+        },
       },
+      dimensions: seedreamPixelDimensions,
+      count: { supported: false, max: 1, strategy: "split" },
+      maxImages: 1,
+    },
+  },
+  "doubao-seedream-5-0-pro-260628": {
+    id: "doubao-seedream-5-0-pro-260628",
+    type: "image",
+    async: false,
+    capabilities: {
+      actions: {
+        generate: {
+          description: "Generate images from prompt text.",
+          consumes: ["input.prompt", "options.width", "options.height"],
+        },
+        reference: {
+          description: "Generate images using prompt text and one reference image.",
+          consumes: ["input.prompt", "input.images", "options.width", "options.height"],
+        },
+      },
+      dimensions: seedreamProPixelDimensions,
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 1,
     },

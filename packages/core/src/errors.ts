@@ -12,6 +12,8 @@ const MEDIA_ROUTER_ERROR_CODES: readonly MediaRouterErrorCode[] = [
   "CONTENT_REJECTED",
   "PROVIDER_ERROR",
   "TIMEOUT",
+  "ABORTED",
+  "SUBMISSION_UNKNOWN",
   "NOT_FOUND",
   "UNKNOWN",
 ]
@@ -34,6 +36,10 @@ export function createMediaRouterError(
     model?: string
     retryable?: boolean
     statusCode?: number
+    requestId?: string
+    providerRequestId?: string
+    retryAfterMs?: number
+    submissionUnknown?: boolean
     raw?: unknown
   },
 ): MediaRouterError {
@@ -45,6 +51,10 @@ export function createMediaRouterError(
     model: input.model,
     retryable: input.retryable ?? false,
     statusCode: input.statusCode,
+    requestId: input.requestId,
+    providerRequestId: input.providerRequestId,
+    retryAfterMs: input.retryAfterMs,
+    submissionUnknown: input.submissionUnknown,
     raw: input.raw,
   }
 }
@@ -57,6 +67,10 @@ export function throwMediaRouterError(
     model?: string
     retryable?: boolean
     statusCode?: number
+    requestId?: string
+    providerRequestId?: string
+    retryAfterMs?: number
+    submissionUnknown?: boolean
     raw?: unknown
   },
 ): never {
@@ -107,6 +121,10 @@ export function isMediaRouterErrorLike(error: unknown): error is MediaRouterErro
     typeof value.code === "string" &&
     (value.model === undefined || typeof value.model === "string") &&
     (value.statusCode === undefined || typeof value.statusCode === "number") &&
+    (value.requestId === undefined || typeof value.requestId === "string") &&
+    (value.providerRequestId === undefined || typeof value.providerRequestId === "string") &&
+    (value.retryAfterMs === undefined || typeof value.retryAfterMs === "number") &&
+    (value.submissionUnknown === undefined || typeof value.submissionUnknown === "boolean") &&
     (MEDIA_ROUTER_ERROR_CODES as readonly string[]).includes(value.code)
   )
 }

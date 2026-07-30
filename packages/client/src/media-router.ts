@@ -1,5 +1,7 @@
 import {
   MediaRouterException,
+  collectIgnoredRequestFieldWarnings,
+  createId,
   createMediaRouterError,
   normalizeMediaRouterError,
   normalizeUnknownError,
@@ -52,7 +54,7 @@ import {
   type ProviderInstanceInput,
   type ProviderRegistryEntry,
 } from "./registry.js"
-import { normalizeTerminalJob } from "./terminal.js"
+import { mergeWarnings, normalizeTerminalJob } from "./terminal.js"
 import { waitForJob, type WaitOptions } from "./wait.js"
 
 export type MediaRouterOptions = {
@@ -81,10 +83,16 @@ export type RunOptions = WaitOptions & {
   }
 }
 
+export type RequestControlOptions = Pick<
+  WaitOptions,
+  "requestTimeoutMs" | "signal"
+>
+
 type PreparedRequest<T extends NormalizedGenerationRequest> = {
   request: T
   model: ModelDefinition
   runtime: ProviderRuntimeContext
+  warnings: MediaRouterError[]
 }
 
 const generationMediaTypes = ["image", "video", "audio", "model3d"] as const
@@ -143,24 +151,38 @@ export class MediaRouter {
     ) {
       return this.createSplitImageJob(prepared.request, options)
     }
-    return this.executePrepared(prepared)
+    return this.executePrepared(prepared, options)
   }
 
   private async executePrepared<T extends NormalizedGenerationRequest>(
     prepared: PreparedRequest<T>,
+    options?: RunOptions,
   ): Promise<GenerationJob> {
     try {
+      const requestId = createId("mr_request")
       const output = await prepared.runtime.plugin.driver.create({
         ...prepared.runtime,
+        requestControl: {
+          ...(prepared.runtime.requestControl ?? {}),
+          timeoutMs:
+            options?.requestTimeoutMs ?? prepared.runtime.requestControl?.timeoutMs,
+          signal: options?.signal,
+        },
         request: prepared.request,
         model: prepared.model,
+        requestId,
+        idempotencyKey: prepared.request.idempotencyKey,
       })
-      return normalizeProviderCreateOutput(output, {
+      const job = normalizeProviderCreateOutput(output, {
         provider: prepared.request.provider,
         providerId: prepared.runtime.providerId,
         model: prepared.request.model,
         type: prepared.request.type,
       })
+      return attachRequestWarnings(
+        attachExecutionMetadata(job, requestId, prepared.request.idempotencyKey),
+        prepared.warnings,
+      )
     } catch (error) {
       throw new MediaRouterException(
         this.normalizeError(error, prepared.runtime, prepared.request),
@@ -196,8 +218,11 @@ export class MediaRouter {
     return this.createMedia(input, "model3d", options)
   }
 
-  async status(job: GenerationJob): Promise<GenerationJob> {
-    if (job.children?.length) return this.statusBatchJob(job)
+  async status(
+    job: GenerationJob,
+    options?: RequestControlOptions,
+  ): Promise<GenerationJob> {
+    if (job.children?.length) return this.statusBatchJob(job, options)
     const { runtime } = this.registry.get(job.provider)
     if (!runtime.plugin.driver.poll) {
       throw new MediaRouterException(
@@ -208,7 +233,10 @@ export class MediaRouter {
       )
     }
     try {
-      const polled = await runtime.plugin.driver.poll({ ...runtime, job })
+      const polled = await runtime.plugin.driver.poll({
+        ...withRequestControl(runtime, options),
+        job,
+      })
       return this.normalizeStatusJob(
         normalizeProviderJob(polled, {
           provider: job.provider,
@@ -222,8 +250,8 @@ export class MediaRouter {
     }
   }
 
-  async cancel(job: GenerationJob): Promise<void> {
-    if (job.children?.length) return this.cancelBatchJob(job)
+  async cancel(job: GenerationJob, options?: RequestControlOptions): Promise<void> {
+    if (job.children?.length) return this.cancelBatchJob(job, options)
     const { runtime } = this.registry.get(job.provider)
     if (!runtime.plugin.driver.cancel) {
       throw new MediaRouterException(
@@ -234,7 +262,7 @@ export class MediaRouter {
       )
     }
     try {
-      await runtime.plugin.driver.cancel({ ...runtime, job })
+      await runtime.plugin.driver.cancel({ ...withRequestControl(runtime, options), job })
     } catch (error) {
       throw new MediaRouterException(this.normalizeError(error, runtime, undefined, job))
     }
@@ -317,19 +345,26 @@ export class MediaRouter {
     return normalizeTerminalJob(job)
   }
 
-  private async cancelBatchJob(job: GenerationJob): Promise<void> {
+  private async cancelBatchJob(
+    job: GenerationJob,
+    options?: RequestControlOptions,
+  ): Promise<void> {
     return cancelBatchJob({
       job,
       resolveProvider: (provider) => this.resolveBatchProvider(provider),
       normalizeError: (error, runtime, request, childJob) =>
         this.normalizeError(error, runtime, request, childJob),
+      requestControl: requestControlFor(options),
     })
   }
 
-  private async statusBatchJob(job: GenerationJob): Promise<GenerationJob> {
+  private async statusBatchJob(
+    job: GenerationJob,
+    options?: RequestControlOptions,
+  ): Promise<GenerationJob> {
     return statusBatchJob({
       job,
-      statusChild: (child) => this.status(child),
+      statusChild: (child) => this.status(child, options),
       normalizeStatusJob: (child) => this.normalizeStatusJob(child),
       normalizeError: (error, runtime, request, childJob) =>
         this.normalizeError(error, runtime, request, childJob),
@@ -428,6 +463,7 @@ export class MediaRouter {
           dimensions: resolvedDimensions,
         },
       },
+      warnings: collectIgnoredRequestFieldWarnings(withDefaults, resolvedModel),
     }
   }
 
@@ -486,6 +522,50 @@ export class MediaRouter {
 
   private profileStringField(profile: MediaRouterProfile): "prompt" | "text" {
     return profile.type === "audio" ? "text" : "prompt"
+  }
+}
+
+function attachExecutionMetadata(
+  job: GenerationJob,
+  requestId: string,
+  idempotencyKey: string | undefined,
+): GenerationJob {
+  return {
+    ...job,
+    requestId: job.requestId ?? requestId,
+    idempotencyKey: job.idempotencyKey ?? idempotencyKey,
+    result: job.result
+      ? {
+          ...job.result,
+          requestId: job.result.requestId ?? requestId,
+          idempotencyKey: job.result.idempotencyKey ?? idempotencyKey,
+        }
+      : job.result,
+  }
+}
+
+function withRequestControl(
+  runtime: ProviderRuntimeContext,
+  options: RequestControlOptions | undefined,
+): ProviderRuntimeContext {
+  return {
+    ...runtime,
+    requestControl: {
+      ...(runtime.requestControl ?? {}),
+      timeoutMs: options?.requestTimeoutMs ?? runtime.requestControl?.timeoutMs,
+      signal: options?.signal,
+    },
+  }
+}
+
+function requestControlFor(
+  options: RequestControlOptions | undefined,
+): NonNullable<ProviderRuntimeContext["requestControl"]> {
+  return {
+    ...(options?.requestTimeoutMs === undefined
+      ? {}
+      : { timeoutMs: options.requestTimeoutMs }),
+    ...(options?.signal === undefined ? {} : { signal: options.signal }),
   }
 }
 
@@ -563,16 +643,16 @@ export class ProfiledMediaRouter {
     return this.generateMedia(input, "model3d", options)
   }
 
-  async status(job: GenerationJob): Promise<GenerationJob> {
-    return this.router.status(job)
+  async status(job: GenerationJob, options?: RequestControlOptions): Promise<GenerationJob> {
+    return this.router.status(job, options)
   }
 
   async wait(job: GenerationJob, options?: WaitOptions): Promise<GenerationResult> {
     return this.router.wait(job, options)
   }
 
-  async cancel(job: GenerationJob): Promise<void> {
-    return this.router.cancel(job)
+  async cancel(job: GenerationJob, options?: RequestControlOptions): Promise<void> {
+    return this.router.cancel(job, options)
   }
 
   private createMedia(
@@ -824,4 +904,18 @@ function compactDefaults(
 function compactRecord<T extends object>(record: T): T | undefined {
   const entries = Object.entries(record).filter(([, value]) => value !== undefined)
   return entries.length ? Object.fromEntries(entries) as T : undefined
+}
+
+function attachRequestWarnings(
+  job: GenerationJob,
+  warnings: MediaRouterError[],
+): GenerationJob {
+  if (!warnings.length) return job
+  return {
+    ...job,
+    warnings: mergeWarnings(job.warnings, warnings),
+    result: job.result
+      ? { ...job.result, warnings: mergeWarnings(job.result.warnings, warnings) }
+      : undefined,
+  }
 }

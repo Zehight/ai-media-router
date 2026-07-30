@@ -1,6 +1,6 @@
-import { throwMediaRouterError } from "./errors.js"
+import { createMediaRouterError, throwMediaRouterError } from "./errors.js"
 import type { ModelDefinition } from "./provider.js"
-import type { GenerationRequest, MediaInput } from "./types.js"
+import type { GenerationRequest, MediaInput, MediaRouterError } from "./types.js"
 
 export type RequestValidationInput = {
   request: GenerationRequest
@@ -263,4 +263,46 @@ function validateFiniteOption(
     provider: request.provider,
     model: request.model,
   })
+}
+
+/**
+ * Collects non-fatal warnings for shared request fields that the target
+ * model/action declares it will not consume. Declaration is opt-in: models
+ * without a `consumes` list for the action produce no warnings.
+ */
+export function collectIgnoredRequestFieldWarnings(
+  request: GenerationRequest,
+  model: ModelDefinition,
+): MediaRouterError[] {
+  const action = request.action ?? "generate"
+  const consumes = model.capabilities?.actions?.[action]?.consumes
+  if (!consumes?.length) return []
+  const consumed = new Set(consumes)
+  const warnings: MediaRouterError[] = []
+  const warn = (path: string) => {
+    warnings.push(
+      createMediaRouterError(
+        "BAD_REQUEST",
+        `Model ${model.id} does not consume ${path} for the ${action} action; the value was ignored`,
+        { provider: request.provider, model: request.model },
+      ),
+    )
+  }
+
+  const options = (request.options ?? {}) as Record<string, unknown>
+  for (const [key, value] of Object.entries(options)) {
+    if (value === undefined) continue
+    if (consumed.has(`options.${key}`)) continue
+    // count can be satisfied by client-side request splitting
+    if (key === "count" && model.capabilities?.count?.strategy === "split") continue
+    // supportsSeed is an alternative declaration channel for seed
+    if (key === "seed" && model.capabilities?.supportsSeed) continue
+    warn(`options.${key}`)
+  }
+
+  const input = request.input as { negativePrompt?: string }
+  if (input.negativePrompt && !consumed.has("input.negativePrompt")) {
+    warn("input.negativePrompt")
+  }
+  return warnings
 }

@@ -3,6 +3,7 @@ import type {
   GenerationRequest,
   GenerationResult,
   GenerationStatus,
+  GenerationUsage,
   MediaAsset,
   MediaInput,
   MediaType,
@@ -366,6 +367,7 @@ export type MissingStatusStrategy = "running" | "throw"
 export function completedResult(input: {
   context: ProviderCreateContext
   assets: ProviderAssetInput[]
+  usage?: GenerationUsage
   raw?: unknown
   providerRequest?: unknown
   allowEmptyResult?: boolean
@@ -383,6 +385,8 @@ export function completedResult(input: {
   return {
     id: createId("mr_result"),
     jobId,
+    requestId: input.context.requestId,
+    idempotencyKey: input.context.idempotencyKey,
     type: requestMediaType(input.context),
     provider: input.context.provider,
     providerId: input.context.providerId,
@@ -390,6 +394,7 @@ export function completedResult(input: {
     status: "succeeded",
     asset: assets[0],
     assets,
+    usage: input.usage,
     raw: input.raw,
     resolved: {
       dimensions: input.context.resolved.dimensions,
@@ -405,6 +410,7 @@ export function completedResult(input: {
 export function completed(input: {
   context: ProviderCreateContext
   assets: ProviderAssetInput[]
+  usage?: GenerationUsage
   raw?: unknown
   providerRequest?: unknown
   allowEmptyResult?: boolean
@@ -418,6 +424,7 @@ export function pendingJob(input: {
   providerState?: Record<string, unknown>
   status?: GenerationStatus
   raw?: unknown
+  usage?: GenerationUsage
   pollAfterMs?: number
   providerRequest?: unknown
 }): ProviderCreateOutput {
@@ -431,6 +438,8 @@ export function pendingJob(input: {
     kind: "pending",
     job: {
       id: createId("mr_job"),
+      requestId: input.context.requestId,
+      idempotencyKey: input.context.idempotencyKey,
       type: requestMediaType(input.context),
       provider: input.context.provider,
       providerId: input.context.providerId,
@@ -438,6 +447,7 @@ export function pendingJob(input: {
       status: input.status ?? "queued",
       providerJobId: input.providerJobId,
       providerState: input.providerState,
+      usage: input.usage,
       raw: input.raw,
       pollAfterMs: normalizePollAfterMs(input.pollAfterMs),
       createdAt: new Date().toISOString(),
@@ -455,6 +465,7 @@ export function pendingProviderJob(input: {
   providerState?: Record<string, unknown>
   status?: GenerationStatus
   raw?: unknown
+  usage?: GenerationUsage
   pollAfterMs?: number
   providerRequest?: unknown
 }): ProviderCreateOutput {
@@ -487,6 +498,7 @@ export function polledJob(input: {
   status: GenerationStatus
   assets?: ProviderAssetInput[]
   raw?: unknown
+  usage?: GenerationUsage
   error?: GenerationJob["error"]
   providerState?: Record<string, unknown>
   allowEmptyResult?: boolean
@@ -549,6 +561,9 @@ export function polledJob(input: {
       ? {
           id: createId("mr_result"),
           jobId: input.context.job.id,
+          requestId: input.context.job.requestId,
+          idempotencyKey: input.context.job.idempotencyKey,
+          providerRequestId: input.context.job.providerRequestId,
           type: input.context.job.type,
           provider: input.context.job.provider,
           providerId: input.context.job.providerId,
@@ -556,6 +571,7 @@ export function polledJob(input: {
           status: "succeeded" as const,
           asset: assets[0],
           assets,
+          usage: input.usage ?? input.context.job.usage,
           raw: input.raw,
           resolved: input.context.job.resolved,
           timings: {
@@ -574,11 +590,65 @@ export function polledJob(input: {
       input.context.job.providerState,
       input.providerState,
     ),
+    usage: input.usage ?? input.context.job.usage,
     raw: input.raw,
     pollAfterMs:
       normalizePollAfterMs(input.pollAfterMs) ?? input.context.job.pollAfterMs,
     updatedAt,
   }
+}
+
+/**
+ * A transparent estimate derived from the normalized request. Providers should
+ * replace it with source: "provider" when their API reports actual metering.
+ */
+export function requestedUsage(context: ProviderCreateContext): GenerationUsage {
+  const options = (context.request.options ?? {}) as Record<string, unknown>
+  const dimensions = context.resolved.dimensions
+  const count = numericOption(options, "count")
+  const duration = numericOption(options, "duration")
+  const usage: GenerationUsage = {
+    source: "requested",
+    requestCount: 1,
+    width: dimensions?.width,
+    height: dimensions?.height,
+    quality: stringOption(options, "quality"),
+    billingStatus: "unknown",
+  }
+  if (context.request.type === "image") {
+    usage.imageCount = count ?? 1
+    usage.unit = "image"
+    usage.amount = usage.imageCount
+  }
+  if (context.request.type === "video") {
+    usage.videoSeconds = duration
+    usage.duration = duration
+    usage.unit = duration == null ? "request" : "second"
+    usage.amount = duration ?? 1
+  }
+  if (context.request.type === "audio") {
+    usage.audioSeconds = duration
+    usage.duration = duration
+    usage.unit = duration == null ? "request" : "second"
+    usage.amount = duration ?? 1
+  }
+  if (context.request.type === "model3d") {
+    usage.unit = "request"
+    usage.amount = 1
+  }
+  return usage
+}
+
+function numericOption(options: Record<string, unknown>, key: string): number | undefined {
+  const value = options[key]
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined
+}
+
+function stringOption(options: Record<string, unknown>, key: string): string | undefined {
+  const value = options[key]
+  return typeof value === "string" && value ? value : undefined
 }
 
 function emptyAssets(allowEmptyResult: boolean | undefined): MediaAsset[] | undefined {

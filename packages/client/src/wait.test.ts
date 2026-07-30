@@ -275,7 +275,7 @@ describe("waitForJob error normalization", () => {
             })
           },
         }),
-        options: { timeoutMs: 100, intervalMs: 1 },
+        options: { timeoutMs: 100, intervalMs: 1, retry: { maxAttempts: 0 } },
       }),
     ).rejects.toMatchObject({
       details: {
@@ -284,6 +284,55 @@ describe("waitForJob error normalization", () => {
         retryable: true,
         statusCode: 429,
       },
+    })
+  })
+
+  it("retries temporary polling failures and honours Retry-After", async () => {
+    let calls = 0
+    const retries: Array<{ attempt: number; delayMs: number }> = []
+    const result = await waitForJob({
+      job: baseJob,
+      runtime: runtime({
+        poll: async (context) => {
+          calls += 1
+          if (calls === 1) {
+            throw createMediaRouterError("RATE_LIMITED", "slow down", {
+              provider: context.provider,
+              model: context.job.model,
+              retryable: true,
+              retryAfterMs: 2,
+            })
+          }
+          return succeededJob(context.job, context.provider, context.providerId)
+        },
+      }),
+      options: {
+        timeoutMs: 100,
+        intervalMs: 1,
+        retry: { initialDelayMs: 1, maxDelayMs: 10, jitter: false },
+        onRetry: ({ attempt, delayMs }) => retries.push({ attempt, delayMs }),
+      },
+    })
+
+    expect(result.status).toBe("succeeded")
+    expect(calls).toBe(2)
+    expect(retries).toEqual([{ attempt: 1, delayMs: 2 }])
+  })
+
+  it("stops polling promptly when its abort signal fires", async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(
+      waitForJob({
+        job: baseJob,
+        runtime: runtime({
+          poll: async () => baseJob,
+        }),
+        options: { signal: controller.signal },
+      }),
+    ).rejects.toMatchObject({
+      details: { code: "ABORTED" },
     })
   })
 
@@ -420,6 +469,7 @@ function runtime(
     plugin,
     config: { plugin: providerId },
     fetch: globalThis.fetch,
+    requestControl: {},
     resolved: {},
   }
 }

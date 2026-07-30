@@ -12,7 +12,7 @@ AI Media Router ships **direct HTTP adapters** for selected official provider RE
 
 | Workflow | Built-in models | Supported inputs and options | Not implemented by this adapter |
 | --- | --- | --- | --- |
-| Image generation | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5` | prompt, `count` (1–10), documented image size, quality, output format, provider-native image options | DALL·E models, streaming events |
+| Image generation | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `gpt-image-2` | prompt, `count` (1–10), documented image size, quality, output format, provider-native image options | DALL·E models, streaming events |
 | Image editing/reference | same GPT Image models | prompt, up to 16 image references, optional mask; URL and inline base64/bytes inputs become documented JSON `image_url` references | Local file upload and OpenAI Files API lifecycle |
 | Text-to-video | `sora-2`, `sora-2-pro` | prompt, `4`, `8`, or `12` second duration; documented portrait/landscape sizes; polling, cancellation, and content download | Video edits, extensions, remix, character APIs, source media inputs |
 

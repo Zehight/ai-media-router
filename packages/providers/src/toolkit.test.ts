@@ -19,9 +19,48 @@ import {
   providerAssets,
   requirePrompt,
   requestIntent,
+  requestedUsage,
 } from "./toolkit.js"
 
 describe("provider toolkit", () => {
+  it("creates transparent requested usage instead of a fabricated provider cost", () => {
+    const usage = requestedUsage({
+      provider: "p",
+      providerId: "p",
+      plugin: { id: "p", displayName: "P", models: {}, driver: { create: async () => { throw new Error("unused") } } },
+      config: { plugin: "p" },
+      fetch: globalThis.fetch,
+      requestControl: {},
+      requestId: "mr_request_1",
+      request: {
+        provider: "p",
+        model: "image",
+        type: "image",
+        input: { prompt: "test" },
+        options: { width: 1024, height: 768, count: 2, quality: "high" },
+      },
+      model: { id: "image", type: "image", async: false },
+      resolved: {
+        dimensions: {
+          width: 1024,
+          height: 768,
+          aspectRatio: "4:3",
+          normalizedRatio: 4 / 3,
+          orientation: "landscape",
+        },
+      },
+    } as ProviderCreateContext)
+
+    expect(usage).toMatchObject({
+      source: "requested",
+      imageCount: 2,
+      width: 1024,
+      height: 768,
+      quality: "high",
+      billingStatus: "unknown",
+    })
+    expect(usage.providerCost).toBeUndefined()
+  })
   it("collects image inputs in provider-friendly order", () => {
     const request = {
       provider: "p",

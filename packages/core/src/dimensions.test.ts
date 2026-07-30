@@ -406,7 +406,61 @@ describe("resolveDimensions", () => {
     })
   })
 
-  it("allows exact strict dimensions", () => {
+  it("aligns flexible image dimensions to a provider pixel multiple", () => {
+    expect(
+      resolveDimensions({
+        ...baseInput,
+        mediaType: "image",
+        width: 1024,
+        height: 2001,
+        capabilities: {
+          image: { pixelMultiple: 16 },
+        },
+      }),
+    ).toMatchObject({
+      width: 1024,
+      height: 2001,
+      fmtWidth: 1024,
+      fmtHeight: 2000,
+      size: "1024x2001",
+    })
+  })
+
+  it("rejects unaligned strict dimensions when the provider requires it", () => {
+    expect(() =>
+      resolveDimensions({
+        ...baseInput,
+        mediaType: "image",
+        width: 1024,
+        height: 2001,
+        mode: "strict",
+        capabilities: {
+          image: { pixelMultiple: 16, strictPixelMultiple: true },
+        },
+      }),
+    ).toThrow(MediaRouterException)
+  })
+
+  it("permits arbitrary strict ratios for flexible image dimensions", () => {
+    expect(
+      resolveDimensions({
+        ...baseInput,
+        mediaType: "image",
+        width: 1024,
+        height: 2000,
+        mode: "strict",
+        capabilities: {
+          image: { pixelMultiple: 16, strictPixelMultiple: true },
+        },
+      }),
+    ).toMatchObject({
+      width: 1024,
+      height: 2000,
+      fmtWidth: 1024,
+      fmtHeight: 2000,
+    })
+  })
+  it("allows exact strict video dimensions", () => {
     expect(
       resolveDimensions({
         ...baseInput,

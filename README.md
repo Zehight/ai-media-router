@@ -23,7 +23,7 @@ AI Media Router is for product teams that do not want image and video generation
 
 | Provider | Built-in models | Best fit today |
 | --- | --- | --- |
-| OpenAI | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `sora-2`, `sora-2-pro` | selected official image generation/editing and text-to-video workflows |
+| OpenAI | `gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`, `gpt-image-2`, `sora-2`, `sora-2-pro` | selected official image generation/editing and text-to-video workflows |
 | Google | Gemini image models | selected Gemini Interactions API image-generation workflows |
 | Google Veo | Veo 3.1 preview video models | selected Gemini `predictLongRunning` video-generation workflows |
 | Qwen / Wan | Qwen image models, `wan2.7` | text-to-image, image editing, text/image-to-video |
@@ -166,6 +166,7 @@ const client = createMediaRouter({
 - Provider compatibility: [docs/en/provider-compatibility.md](./docs/en/provider-compatibility.md) · [中文](./docs/zh-CN/provider-compatibility.md)
 - Releasing packages: [docs/en/releasing.md](./docs/en/releasing.md)
 - Provider authoring: [packages/providers/README.md](./packages/providers/README.md)
+- Local SDK Tester: [`examples/sdk-tester`](./examples/sdk-tester) — run locally with `pnpm --filter @miragari/sdk-tester dev`; it stores provider settings in browser localStorage and must not be deployed with credentials.
 - Community guide: [CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## Repository Structure
@@ -177,6 +178,7 @@ packages/
   providers/   Built-in providers and factory helpers
 examples/
   basic/       Small usage sample
+  sdk-tester/  Local browser SDK test console
 site/          GitHub Pages static website
 docs/          Bilingual written documentation
 ```

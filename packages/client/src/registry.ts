@@ -68,6 +68,9 @@ export class ProviderRegistry {
         plugin,
         config,
         fetch: this.fetchImpl,
+        requestControl: {
+          timeoutMs: config.request?.timeoutMs,
+        },
         resolved: {},
       },
     }

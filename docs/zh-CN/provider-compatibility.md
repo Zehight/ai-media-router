@@ -12,7 +12,7 @@ AI Media Router 为部分官方 REST 工作流提供**直接 HTTP 适配器**。
 
 | 工作流 | 内置模型 | 支持的输入与选项 | 该适配器未实现 |
 | --- | --- | --- | --- |
-| 图片生成 | `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5` | prompt、`count`（1–10）、文档中的图片尺寸、quality、output format、provider 原生图片参数 | DALL·E 模型、流式事件 |
+| 图片生成 | `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5`、`gpt-image-2` | prompt、`count`（1–10）、文档中的图片尺寸、quality、output format、provider 原生图片参数 | DALL·E 模型、流式事件 |
 | 图片编辑/参考图 | 同上 GPT Image 模型 | prompt、最多 16 张图片参考、可选 mask；URL 和内联 base64/bytes 会映射为官方 JSON `image_url` 引用 | 本地文件上传与 OpenAI Files API 生命周期 |
 | 文生视频 | `sora-2`、`sora-2-pro` | prompt、`4`/`8`/`12` 秒时长、官方横竖尺寸、轮询、取消、内容下载 | 视频编辑、延长、remix、角色 API、源媒体输入 |
 

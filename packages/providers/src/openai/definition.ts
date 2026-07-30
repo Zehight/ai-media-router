@@ -4,21 +4,42 @@ const gptImageCapabilities: NonNullable<ModelDefinition["capabilities"]> = {
   actions: {
     generate: {
       description: "Generate images from prompt text.",
-      consumes: ["input.prompt", "options.width", "options.height", "options.count"],
+      consumes: ["input.prompt", "options.width", "options.height", "options.count", "options.quality", "options.outputFormat"],
     },
     reference: {
       description: "Edit or generate images using prompt text and reference images.",
-      consumes: ["input.prompt", "input.images", "input.mask", "options.width", "options.height", "options.count"],
+      consumes: ["input.prompt", "input.images", "input.mask", "options.width", "options.height", "options.count", "options.quality", "options.outputFormat"],
     },
     edit: {
       description: "Edit images using prompt text, source images, and optional masks.",
-      consumes: ["input.prompt", "input.images", "input.mask", "options.width", "options.height", "options.count"],
+      consumes: ["input.prompt", "input.images", "input.mask", "options.width", "options.height", "options.count", "options.quality", "options.outputFormat"],
     },
   },
   dimensions: {
     image: {
       sizeFormat: "x",
       supportedSizes: ["1024x1024", "1536x1024", "1024x1536"],
+    },
+  },
+  count: { supported: true, max: 10, strategy: "native" },
+  maxImages: 16,
+}
+
+const gptImage2Capabilities: NonNullable<ModelDefinition["capabilities"]> = {
+  actions: gptImageCapabilities.actions,
+  dimensions: {
+    image: {
+      sizeFormat: "x",
+      // GPT Image 2 accepts arbitrary WIDTHxHEIGHT strings. Both sides must be
+      // 16-aligned and no larger than 3840, within its pixel and ratio limits.
+      pixelMultiple: 16,
+      strictPixelMultiple: true,
+      maxWidth: 3840,
+      maxHeight: 3840,
+      minPixels: 655_360,
+      maxPixels: 3840 * 2160,
+      minAspectRatio: 1 / 3,
+      maxAspectRatio: 3,
     },
   },
   count: { supported: true, max: 10, strategy: "native" },
@@ -59,6 +80,12 @@ export const openaiModels: Record<string, ModelDefinition> = {
     type: "image",
     async: false,
     capabilities: gptImageCapabilities,
+  },
+  "gpt-image-2": {
+    id: "gpt-image-2",
+    type: "image",
+    async: false,
+    capabilities: gptImage2Capabilities,
   },
   "sora-2": {
     id: "sora-2",

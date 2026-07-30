@@ -23,7 +23,7 @@ AI Media Router 适合不想把图片/视频生成逻辑散落在各家 SDK、we
 
 | Provider | 内置模型 | 当前最适合 |
 | --- | --- | --- |
-| OpenAI | `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5`、`sora-2`、`sora-2-pro` | 部分官方图片生成/编辑与文生视频工作流 |
+| OpenAI | `gpt-image-1`、`gpt-image-1-mini`、`gpt-image-1.5`、`gpt-image-2`、`sora-2`、`sora-2-pro` | 部分官方图片生成/编辑与文生视频工作流 |
 | Google | Gemini 图片模型 | 部分 Gemini Interactions API 图片生成工作流 |
 | Google Veo | Veo 3.1 preview 视频模型 | 部分 Gemini `predictLongRunning` 视频生成工作流 |
 | Qwen / Wan | Qwen 图片模型、`wan2.7` | 文生图、图片编辑、文/图生视频 |
@@ -166,6 +166,7 @@ const client = createMediaRouter({
 - Provider 兼容性：[docs/zh-CN/provider-compatibility.md](./docs/zh-CN/provider-compatibility.md) · [English](./docs/en/provider-compatibility.md)
 - 发布流程：[docs/zh-CN/releasing.md](./docs/zh-CN/releasing.md)
 - Provider 开发指南：[packages/providers/README.md](./packages/providers/README.md)
+- 本地 SDK Tester：[examples/sdk-tester](./examples/sdk-tester) —— 使用 `pnpm --filter @miragari/sdk-tester dev` 启动；provider 配置保存在浏览器 localStorage，切勿携带凭证部署。
 - 仓库协作说明：[CONTRIBUTING.md](./CONTRIBUTING.md)
 
 ## 仓库结构
@@ -177,6 +178,7 @@ packages/
   providers/   内置 provider 与工厂函数
 examples/
   basic/       最小使用示例
+  sdk-tester/  本地浏览器 SDK 测试台
 site/          GitHub Pages 静态站点
 docs/          中英双语文档
 ```

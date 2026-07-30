@@ -25,6 +25,8 @@ export type BaseGenerationRequest<TType extends MediaType, TInput, TOptions> = {
   type: TType
   provider: string
   model: string
+  /** Caller-provided key used to safely recover an uncertain provider submission. */
+  idempotencyKey?: string
   action?: string
   input: TInput
   options?: TOptions
@@ -118,10 +120,41 @@ export type MediaAsset = {
   url?: string
   base64?: string
   mimeType?: string
+  /** Expiry of a provider-signed output URL, when the provider exposes one. */
+  expiresAt?: string
   width?: number
   height?: number
   duration?: number
   metadata?: Record<string, unknown>
+}
+
+/**
+ * Provider-reported or request-derived metering facts. Adapters map provider
+ * payloads into these fields; business pricing and ledger writes stay above
+ * the SDK boundary.
+ */
+export type GenerationUsage = {
+  source?: "provider" | "requested"
+  inputTokens?: number
+  outputTokens?: number
+  imageCount?: number
+  videoSeconds?: number
+  audioSeconds?: number
+  requestCount?: number
+  width?: number
+  height?: number
+  duration?: number
+  quality?: string
+  unit?: "token" | "credit" | "second" | "image" | "request"
+  amount?: number
+  /** @deprecated Prefer providerCost to distinguish provider cost from product pricing. */
+  cost?: number
+  providerCost?: number
+  currency?: string
+  billingStatus?: "estimated" | "pending" | "final" | "unknown"
+  billingReference?: string
+  settledAt?: string
+  raw?: unknown
 }
 
 export type ResolvedDimensions = {
@@ -140,6 +173,9 @@ export type ResolvedDimensions = {
 export type GenerationResult = {
   id: string
   jobId: string
+  requestId?: string
+  idempotencyKey?: string
+  providerRequestId?: string
   type: MediaType
   provider: string
   providerId: string
@@ -147,13 +183,7 @@ export type GenerationResult = {
   status: "succeeded"
   asset?: MediaAsset
   assets: MediaAsset[]
-  usage?: {
-    unit?: "token" | "credit" | "second" | "image" | "request"
-    amount?: number
-    cost?: number
-    currency?: string
-    raw?: unknown
-  }
+  usage?: GenerationUsage
   timings?: {
     createdAt?: string
     startedAt?: string
@@ -175,6 +205,9 @@ export type GenerationResult = {
 
 export type GenerationJob = {
   id: string
+  requestId?: string
+  idempotencyKey?: string
+  providerRequestId?: string
   type: MediaType
   provider: string
   providerId: string
@@ -184,7 +217,9 @@ export type GenerationJob = {
   providerState?: Record<string, unknown>
   children?: GenerationJob[]
   result?: GenerationResult
+  usage?: GenerationUsage
   error?: MediaRouterError
+  warnings?: MediaRouterError[]
   raw?: unknown
   createdAt?: string
   updatedAt?: string
@@ -203,6 +238,8 @@ export type MediaRouterErrorCode =
   | "CONTENT_REJECTED"
   | "PROVIDER_ERROR"
   | "TIMEOUT"
+  | "ABORTED"
+  | "SUBMISSION_UNKNOWN"
   | "NOT_FOUND"
   | "UNKNOWN"
 
@@ -214,5 +251,10 @@ export type MediaRouterError = {
   model?: string
   retryable: boolean
   statusCode?: number
+  requestId?: string
+  providerRequestId?: string
+  retryAfterMs?: number
+  /** A provider may have accepted a create request even though its response was lost. */
+  submissionUnknown?: boolean
   raw?: unknown
 }

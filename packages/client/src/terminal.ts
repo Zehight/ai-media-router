@@ -20,11 +20,35 @@ export function normalizeTerminalJob(job: GenerationJob): GenerationJob {
       updatedAt: new Date().toISOString(),
     }
   }
+  if (job.status === "succeeded" && job.result && job.warnings?.length) {
+    return {
+      ...job,
+      result: {
+        ...job.result,
+        warnings: mergeWarnings(job.result.warnings, job.warnings),
+      },
+    }
+  }
   if (job.status !== "failed") return job
   return {
     ...job,
     error: normalizeFailedJobError(job),
   }
+}
+
+export function mergeWarnings(
+  existing: MediaRouterError[] | undefined,
+  additions: MediaRouterError[],
+): MediaRouterError[] {
+  const seen = new Set(existing?.map((warning) => `${warning.code}:${warning.message}`))
+  const merged = [...(existing ?? [])]
+  for (const warning of additions) {
+    const key = `${warning.code}:${warning.message}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    merged.push(warning)
+  }
+  return merged
 }
 
 export function resolveTerminalResult(job: GenerationJob): GenerationResult | undefined {

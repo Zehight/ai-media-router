@@ -24,6 +24,7 @@ import {
   isVideoRequest,
   mediaInputToInlineBase64,
   requirePrompt,
+  requestedUsage,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -99,11 +100,12 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
           unsupportedInput(context, "input.images", `${context.request.action} action requires images`)
         }
         assertNoUnusedMediaInputs(context, [])
+        const imageSize = openaiImageSize(dimensions)
         return stripUndefined({
           model: context.request.model,
           prompt: requirePrompt(context),
           n: options?.count ?? 1,
-          size: dimensions?.size,
+          size: imageSize,
           quality: options?.quality,
           output_format: options?.outputFormat,
           ...context.request.providerOptions,
@@ -120,6 +122,7 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
             ? pendingStatus(helpers.statusFrom(video.status, { context }), "running")
             : "queued",
           raw: response,
+          usage: requestedUsage(context),
           pollAfterMs: 5000,
         })
       }
@@ -129,6 +132,7 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
         context,
         assets: assetsFromImageData(image.data, context),
         raw: response,
+        usage: requestedUsage(context),
       })
     },
   },
@@ -191,11 +195,19 @@ function openaiImageEditBody(context: ProviderCreateContext) {
     images: images.map((item) => openaiImageReference(context, item.input, "input.images")),
     mask: mask ? openaiImageReference(context, mask.input, "input.mask") : undefined,
     n: options?.count ?? 1,
-    size: context.resolved.dimensions?.size,
+    size: openaiImageSize(context.resolved.dimensions),
     quality: options?.quality,
     output_format: options?.outputFormat,
     ...context.request.providerOptions,
   })
+}
+
+function openaiImageSize(
+  dimensions: ProviderCreateContext["resolved"]["dimensions"],
+): string | undefined {
+  const width = dimensions?.fmtWidth ?? dimensions?.width
+  const height = dimensions?.fmtHeight ?? dimensions?.height
+  return width && height ? `${width}x${height}` : dimensions?.size
 }
 
 function openaiImageReference(

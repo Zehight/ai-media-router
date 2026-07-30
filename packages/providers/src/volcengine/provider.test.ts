@@ -32,24 +32,37 @@ describe("volcengineProvider", () => {
       reference: { consumes: expect.arrayContaining(["input.prompt", "input.images"]) },
     })
     expect(
-      volcengineModels["doubao-seedream-4-5-251128"]?.capabilities?.dimensions?.image
-        ?.resolutionTiers,
-    ).toEqual(["1K", "2K", "3K", "4K"])
+      volcengineModels["doubao-seedream-4-5-251128"]?.capabilities?.dimensions?.image,
+    ).toMatchObject({
+      pixelMultiple: 16,
+      minPixels: 2560 * 1440,
+      maxPixels: 4096 * 4096,
+      minAspectRatio: 1 / 16,
+      maxAspectRatio: 16,
+    })
+    expect(
+      volcengineModels["doubao-seedream-5-0-pro-260628"]?.capabilities?.dimensions?.image,
+    ).toMatchObject({
+      pixelMultiple: 16,
+      minPixels: 1280 * 720,
+      maxPixels: 2048 * 2048 * 1.1025,
+      minAspectRatio: 1 / 16,
+      maxAspectRatio: 16,
+    })
   })
 
-  it("maps text image requests with provider resolution tiers", async () => {
+  it("forwards a Seedream custom portrait size instead of a resolution tier", async () => {
     const harness = createProviderHarness({
       plugin: volcengineProvider,
       provider: "volcProxy",
       dimensions: {
-        width: 2048,
-        height: 2048,
-        aspectRatio: "1:1",
-        normalizedRatio: 1,
-        orientation: "square",
-        resolutionTier: "2K",
-        size: "2048x2048",
-        providerSize: "2K",
+        width: 1024,
+        height: 2000,
+        aspectRatio: "9:16",
+        normalizedRatio: 1024 / 2000,
+        orientation: "portrait",
+        resolutionTier: "1K",
+        size: "1024x2000",
       },
       responses: [
         jsonResponse({ data: [{ url: "https://cdn.example.com/image.png" }] }),
@@ -59,7 +72,7 @@ describe("volcengineProvider", () => {
     const output = await volcengineProvider.driver.create(
       harness.createContext({
         provider: "volcProxy",
-        model: "doubao-seedream-4-5-251128",
+        model: "doubao-seedream-5-0-pro-260628",
         type: "image",
         input: {
           prompt: "architectural render",
@@ -79,9 +92,9 @@ describe("volcengineProvider", () => {
       "https://ark.cn-beijing.volces.com/api/v3/images/generations",
     )
     expect(jsonBody(harness.calls[0])).toMatchObject({
-      model: "doubao-seedream-4-5-251128",
+      model: "doubao-seedream-5-0-pro-260628",
       prompt: "architectural render",
-      size: "2K",
+      size: "1024x2000",
       response_format: "url",
       watermark: false,
       guidance_scale: 7,
@@ -89,7 +102,7 @@ describe("volcengineProvider", () => {
     harness.expectAllResponsesUsed()
   })
 
-  it("maps reference image requests and 3K provider tiers", async () => {
+  it("maps reference image requests with aligned custom pixel sizes", async () => {
     const harness = createProviderHarness({
       plugin: volcengineProvider,
       provider: "volcProxy",
@@ -126,7 +139,7 @@ describe("volcengineProvider", () => {
     expect(jsonBody(harness.calls[0])).toMatchObject({
       prompt: "use this reference",
       image: "https://example.com/ref.png",
-      size: "3K",
+      size: "2304x4096",
     })
     harness.expectAllResponsesUsed()
   })

@@ -8,6 +8,7 @@ import {
   getImageInputs,
   mediaInputToInlineBase64,
   requirePrompt,
+  requestedUsage,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -83,6 +84,7 @@ export const googleProvider = defineHttpProvider<GoogleResponse>({
           mimeType: part.mime_type,
         })),
         raw: response,
+        usage: requestedUsage(context),
       })
     },
   },

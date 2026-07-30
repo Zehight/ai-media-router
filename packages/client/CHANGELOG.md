@@ -1,5 +1,16 @@
 # @miragari/ai-media-router-client
 
+## 0.3.0
+
+### Minor Changes
+
+- Harden provider adapters for production use with request deadlines and cancellation, idempotency-key propagation, normalized usage metadata, correlation IDs, retry-aware polling, and redacted diagnostics.
+
+### Patch Changes
+
+- Updated dependencies
+  - @miragari/ai-media-router-core@0.3.0
+
 ## 0.2.2
 
 ### Patch Changes

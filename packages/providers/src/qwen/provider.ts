@@ -15,6 +15,7 @@ import {
   getImageInputs,
   mediaInputToInlineBase64,
   requirePrompt,
+  requestedUsage,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -95,6 +96,7 @@ export const qwenProvider = defineHttpProvider<QwenResponse>({
               )
             : "queued",
           raw: response,
+          usage: requestedUsage(context),
           pollAfterMs: 10_000,
         })
       }
@@ -103,6 +105,7 @@ export const qwenProvider = defineHttpProvider<QwenResponse>({
         context,
         assets: qwenAssets(response, "image"),
         raw: response,
+        usage: requestedUsage(context),
       })
     },
   },

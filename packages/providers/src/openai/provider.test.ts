@@ -14,10 +14,20 @@ describe("openaiProvider", () => {
       "gpt-image-1": { id: "gpt-image-1" },
       "gpt-image-1-mini": { id: "gpt-image-1-mini" },
       "gpt-image-1.5": { id: "gpt-image-1.5" },
+      "gpt-image-2": { id: "gpt-image-2" },
       "sora-2": { id: "sora-2" },
       "sora-2-pro": { id: "sora-2-pro" },
     })
-    expect(openaiModels).not.toHaveProperty("gpt-image-2")
+    expect(openaiModels["gpt-image-2"]?.capabilities?.dimensions?.image).toMatchObject({
+      pixelMultiple: 16,
+      strictPixelMultiple: true,
+      maxWidth: 3840,
+      maxHeight: 3840,
+      minPixels: 655_360,
+      maxPixels: 3840 * 2160,
+      minAspectRatio: 1 / 3,
+      maxAspectRatio: 3,
+    })
     expect(openaiModels["gpt-image-1"]?.capabilities?.count).toMatchObject({
       max: 10,
       strategy: "native",
@@ -73,6 +83,38 @@ describe("openaiProvider", () => {
     harness.expectAllResponsesUsed()
   })
 
+  it("forwards aligned GPT Image 2 custom pixel sizes", async () => {
+    const harness = createProviderHarness({
+      plugin: openaiProvider,
+      provider: "openaiProxy",
+      dimensions: {
+        width: 1024,
+        height: 2001,
+        fmtWidth: 1024,
+        fmtHeight: 2000,
+        aspectRatio: "9:16",
+        normalizedRatio: 1024 / 2001,
+        orientation: "portrait",
+        size: "1024x2001",
+      },
+      responses: [jsonResponse({ data: [{ b64_json: "aW1hZ2U=" }] })],
+    })
+
+    await openaiProvider.driver.create(
+      harness.createContext({
+        provider: "openaiProxy",
+        model: "gpt-image-2",
+        type: "image",
+        input: { prompt: "a tall editorial image" },
+      }),
+    )
+
+    expect(jsonBody(harness.calls[0]!)).toMatchObject({
+      model: "gpt-image-2",
+      size: "1024x2000",
+    })
+    harness.expectAllResponsesUsed()
+  })
   it("maps image edit inputs to documented JSON image references", async () => {
     const harness = createProviderHarness({
       plugin: openaiProvider,

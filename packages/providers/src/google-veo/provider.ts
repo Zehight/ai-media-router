@@ -13,6 +13,7 @@ import {
   describeMediaInput,
   mediaInputToInlineBase64,
   requirePrompt,
+  requestedUsage,
   unsupportedAction,
   unsupportedInput,
 } from "../toolkit.js"
@@ -69,6 +70,7 @@ export const googleVeoProvider = defineHttpProvider<GoogleVeoOperation>({
         providerJobId: response.name,
         status: pendingStatus(undefined, "queued"),
         raw: response,
+        usage: requestedUsage(context),
         pollAfterMs: 10_000,
       }),
   },

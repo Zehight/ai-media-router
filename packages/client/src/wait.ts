@@ -15,15 +15,49 @@ import { normalizeFailedJobError, resolveTerminalResult } from "./terminal.js"
 export type WaitOptions = {
   timeoutMs?: number
   intervalMs?: number
+  /** Per-poll provider HTTP deadline. This is distinct from the overall wait timeout. */
+  requestTimeoutMs?: number
+  /** Cancels in-flight polling and any subsequent retry delay. */
+  signal?: AbortSignal
+  retry?: {
+    maxAttempts?: number
+    initialDelayMs?: number
+    maxDelayMs?: number
+    jitter?: boolean
+  }
   onProgress?: (job: GenerationJob) => void
+  onRetry?: (event: {
+    job: GenerationJob
+    error: MediaRouterError
+    attempt: number
+    delayMs: number
+    nextRetryAt: string
+  }) => void
 }
 
 export type WaitRuntimeResolver = (provider: string) => ProviderRuntimeContext
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 const DEFAULT_INTERVAL_MS = 5 * 1000
+const DEFAULT_RETRY_ATTEMPTS = 5
+const DEFAULT_RETRY_INITIAL_DELAY_MS = 500
+const DEFAULT_RETRY_MAX_DELAY_MS = 10_000
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new MediaRouterException(abortedWaitError()))
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(done, ms)
+    const abort = () => {
+      clearTimeout(timer)
+      reject(new MediaRouterException(abortedWaitError()))
+    }
+    function done() {
+      signal?.removeEventListener("abort", abort)
+      resolve()
+    }
+    signal?.addEventListener("abort", abort, { once: true })
+  })
+}
 
 function normalizeDelayMs(delayMs: number | undefined, fallbackMs: number): number {
   if (delayMs == null) return fallbackMs
@@ -39,8 +73,10 @@ export async function waitForJob(input: {
 }): Promise<GenerationResult> {
   const timeoutMs = input.options?.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const intervalMs = normalizeDelayMs(input.options?.intervalMs, DEFAULT_INTERVAL_MS)
+  const retry = normalizeRetryOptions(input.options?.retry)
   const started = Date.now()
   let job = input.job
+  let retryAttempt = 0
 
   if (job.status === "failed" || job.status === "cancelled") {
     resolveTerminalResult(job)
@@ -64,11 +100,13 @@ export async function waitForJob(input: {
       }),
     )
   }
+  const runtime = withWaitRequestControl(input.runtime, input.options)
 
   while (Date.now() - started < timeoutMs) {
+    throwIfAborted(input.options?.signal)
     try {
       job = normalizeProviderJob(
-        await input.runtime.plugin.driver.poll({ ...input.runtime, job }),
+        await runtime.plugin.driver.poll({ ...runtime, job }),
         {
           provider: job.provider,
           providerId: job.providerId,
@@ -77,9 +115,29 @@ export async function waitForJob(input: {
         },
       )
     } catch (error) {
+      const normalized = normalizePollError(error, runtime, job)
       if (Date.now() - started >= timeoutMs) break
-      throw new MediaRouterException(normalizePollError(error, input.runtime, job))
+      if (!normalized.retryable || retryAttempt >= retry.maxAttempts) {
+        throw new MediaRouterException(normalized)
+      }
+      retryAttempt += 1
+      const remainingMs = timeoutMs - (Date.now() - started)
+      if (remainingMs <= 0) break
+      const delayMs = Math.min(
+        retryDelayMs(normalized, retryAttempt, retry),
+        remainingMs,
+      )
+      input.options?.onRetry?.({
+        job,
+        error: normalized,
+        attempt: retryAttempt,
+        delayMs,
+        nextRetryAt: new Date(Date.now() + delayMs).toISOString(),
+      })
+      await sleep(delayMs, input.options?.signal)
+      continue
     }
+    retryAttempt = 0
     if (Date.now() - started >= timeoutMs) break
     input.options?.onProgress?.(job)
 
@@ -88,7 +146,10 @@ export async function waitForJob(input: {
 
     const remainingMs = timeoutMs - (Date.now() - started)
     if (remainingMs <= 0) break
-    await sleep(Math.min(normalizeDelayMs(job.pollAfterMs, intervalMs), remainingMs))
+    await sleep(
+      Math.min(normalizeDelayMs(job.pollAfterMs, intervalMs), remainingMs),
+      input.options?.signal,
+    )
   }
 
   throw new MediaRouterException(
@@ -98,6 +159,70 @@ export async function waitForJob(input: {
       retryable: true,
     }),
   )
+}
+
+function withWaitRequestControl(
+  runtime: ProviderRuntimeContext,
+  options: WaitOptions | undefined,
+): ProviderRuntimeContext {
+  const requestControl = runtime.requestControl ?? {}
+  return {
+    ...runtime,
+    requestControl: {
+      ...requestControl,
+      timeoutMs: options?.requestTimeoutMs ?? requestControl.timeoutMs,
+      signal: options?.signal,
+    },
+  }
+}
+
+function normalizeRetryOptions(options: WaitOptions["retry"]): {
+  maxAttempts: number
+  initialDelayMs: number
+  maxDelayMs: number
+  jitter: boolean
+} {
+  const initialDelayMs = normalizeDelayMs(
+    options?.initialDelayMs,
+    DEFAULT_RETRY_INITIAL_DELAY_MS,
+  )
+  const maxDelayMs = Math.max(
+    initialDelayMs,
+    normalizeDelayMs(options?.maxDelayMs, DEFAULT_RETRY_MAX_DELAY_MS),
+  )
+  const maxAttempts = Number.isInteger(options?.maxAttempts) && (options?.maxAttempts ?? 0) >= 0
+    ? options?.maxAttempts ?? DEFAULT_RETRY_ATTEMPTS
+    : DEFAULT_RETRY_ATTEMPTS
+  return {
+    maxAttempts,
+    initialDelayMs,
+    maxDelayMs,
+    jitter: options?.jitter ?? true,
+  }
+}
+
+function retryDelayMs(
+  error: MediaRouterError,
+  attempt: number,
+  retry: ReturnType<typeof normalizeRetryOptions>,
+): number {
+  const exponential = Math.min(
+    retry.maxDelayMs,
+    retry.initialDelayMs * 2 ** (attempt - 1),
+  )
+  const withJitter = retry.jitter ? Math.round(exponential * (0.5 + Math.random() * 0.5)) : exponential
+  return Math.max(withJitter, error.retryAfterMs ?? 0)
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new MediaRouterException(abortedWaitError())
+}
+
+function abortedWaitError(): MediaRouterError {
+  return createMediaRouterError("ABORTED", "Waiting for generation was aborted", {
+    provider: "router",
+    retryable: false,
+  })
 }
 
 function normalizePollError(

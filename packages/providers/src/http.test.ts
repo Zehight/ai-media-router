@@ -13,6 +13,7 @@ import {
   pendingStatus,
   polledJob,
   providerError,
+  redactSensitiveData,
 } from "./http.js"
 
 const provider = defineHttpProvider<
@@ -146,6 +147,159 @@ describe("defineHttpProvider", () => {
       prompt: "test",
       size: "1024x1024",
       style: "clean",
+    })
+  })
+
+  it("forwards idempotency keys and preserves provider request metadata", async () => {
+    const calls: Array<{ init: RequestInit }> = []
+    const trackingProvider = defineHttpProvider<{ data: Array<{ url: string }> }>({
+      id: "tracking",
+      displayName: "Tracking",
+      baseURL: "https://api.example.com/v1",
+      models: {
+        image: { id: "image", type: "image", async: false },
+      },
+      create: {
+        request: {
+          path: "/images",
+          body: () => ({}),
+          idempotencyKeyHeader: "Idempotency-Key",
+        },
+        output: (response, context) =>
+          completed({
+            context,
+            assets: response.data.map((item) => ({ type: "image", url: item.url })),
+          }),
+      },
+    })
+    const fetch = (async (_url: URL | RequestInfo, init?: RequestInit) => {
+      calls.push({ init: init ?? {} })
+      return new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/a.png" }] }), {
+        headers: {
+          "x-request-id": "provider_request_1",
+        },
+      })
+    }) as typeof globalThis.fetch
+
+    const output = await trackingProvider.driver.create({
+      ...baseContext(fetch),
+      plugin: trackingProvider,
+      providerId: "tracking",
+      config: { plugin: "tracking" },
+      request: {
+        provider: "trackingProxy",
+        model: "image",
+        type: "image",
+        idempotencyKey: "idem_1",
+        input: { prompt: "test" },
+      },
+      model: trackingProvider.models.image,
+      requestId: "mr_request_1",
+      idempotencyKey: "idem_1",
+    } as ProviderCreateContext)
+
+    expect((calls[0]?.init.headers as Record<string, string>)["Idempotency-Key"]).toBe("idem_1")
+    expect(output).toMatchObject({
+      kind: "completed",
+      result: {
+        requestId: "mr_request_1",
+        idempotencyKey: "idem_1",
+        providerRequestId: "provider_request_1",
+      },
+    })
+  })
+
+  it("reports Retry-After and provider request IDs on HTTP errors", async () => {
+    const fetch = (async () =>
+      new Response(JSON.stringify({ message: "slow down" }), {
+        status: 429,
+        headers: { "retry-after": "3", "x-request-id": "provider_request_2" },
+      })) as typeof globalThis.fetch
+
+    await expect(
+      provider.driver.create({
+        ...baseContext(fetch),
+        request: {
+          provider: "exampleProxy",
+          model: "image",
+          type: "image",
+          input: { prompt: "test" },
+        },
+        model: provider.models.image,
+        requestId: "mr_request_2",
+      } as ProviderCreateContext),
+    ).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      requestId: "mr_request_2",
+      providerRequestId: "provider_request_2",
+      retryAfterMs: 3000,
+    })
+  })
+
+  it("reports an uncertain create submission after a network failure", async () => {
+    const fetch = (async () => {
+      throw new Error("socket lost token=top-secret")
+    }) as typeof globalThis.fetch
+
+    await expect(
+      provider.driver.create({
+        ...baseContext(fetch),
+        request: {
+          provider: "exampleProxy",
+          model: "image",
+          type: "image",
+          input: { prompt: "test" },
+        },
+        model: provider.models.image,
+        requestId: "mr_request_network_failure",
+      } as ProviderCreateContext),
+    ).rejects.toMatchObject({
+      code: "SUBMISSION_UNKNOWN",
+      submissionUnknown: true,
+      requestId: "mr_request_network_failure",
+      raw: { message: "socket lost token=[REDACTED]" },
+    })
+  })
+
+  it("enforces a provider HTTP timeout", async () => {
+    const fetch = ((_url: URL | RequestInfo, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+          once: true,
+        })
+      })) as typeof globalThis.fetch
+
+    await expect(
+      provider.driver.create({
+        ...baseContext(fetch),
+        requestControl: { timeoutMs: 1 },
+        request: {
+          provider: "exampleProxy",
+          model: "image",
+          type: "image",
+          input: { prompt: "test" },
+        },
+        model: provider.models.image,
+        requestId: "mr_request_timeout",
+      } as ProviderCreateContext),
+    ).rejects.toMatchObject({
+      code: "TIMEOUT",
+      retryable: true,
+      requestId: "mr_request_timeout",
+    })
+  })
+
+  it("redacts credential fields and signed URL parameters from diagnostics", () => {
+    expect(
+      redactSensitiveData({
+        authorization: "Bearer top-secret",
+        nested: { apiKey: "top-secret" },
+        asset: "https://cdn.example.com/file.png?token=top-secret&keep=yes",
+      }),
+    ).toEqual({
+      authorization: "[REDACTED]",
+      nested: { apiKey: "[REDACTED]" },
+      asset: "https://cdn.example.com/file.png?token=%5BREDACTED%5D&keep=yes",
     })
   })
 

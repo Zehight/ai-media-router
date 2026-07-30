@@ -72,6 +72,7 @@ type BaseGenerationIntent<TType extends GenerationMediaType> = {
   profile?: string
   provider?: string
   model?: string
+  idempotencyKey?: string
   action?: string
   providerOptions?: Record<string, unknown>
 }
@@ -255,6 +256,7 @@ export function normalizeImageRequest(
     type: "image",
     provider: requiredProvider(intent.provider, defaults, "image", profile),
     model: requiredModel(intent.model, defaults, "image", profile),
+    idempotencyKey: intent.idempotencyKey,
     action: intent.action ?? profile?.action,
     input: stripUndefined({
       prompt: intent.prompt,
@@ -317,6 +319,7 @@ export function normalizeVideoRequest(
     type: "video",
     provider: requiredProvider(intent.provider, defaults, "video", profile),
     model: requiredModel(intent.model, defaults, "video", profile),
+    idempotencyKey: intent.idempotencyKey,
     action: intent.action ?? profile?.action,
     input: stripUndefined({
       prompt: intent.prompt,
@@ -378,6 +381,7 @@ export function normalizeAudioRequest(
     type: "audio",
     provider: requiredProvider(intent.provider, defaults, "audio", profile),
     model: requiredModel(intent.model, defaults, "audio", profile),
+    idempotencyKey: intent.idempotencyKey,
     action: intent.action ?? profile?.action,
     input: stripUndefined({
       prompt: intent.prompt,
@@ -429,6 +433,7 @@ export function normalizeModel3DRequest(
     type: "model3d",
     provider: requiredProvider(intent.provider, defaults, "model3d", profile),
     model: requiredModel(intent.model, defaults, "model3d", profile),
+    idempotencyKey: intent.idempotencyKey,
     action: intent.action ?? profile?.action,
     input: stripUndefined({
       prompt: intent.prompt,

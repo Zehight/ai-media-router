@@ -1,5 +1,19 @@
 # @miragari/ai-media-router
 
+## 0.3.0
+
+### Minor Changes
+
+- Harden provider adapters for production use with request deadlines and cancellation, idempotency-key propagation, normalized usage metadata, correlation IDs, retry-aware polling, and redacted diagnostics.
+- 6e3acc8: Add a built-in Google Veo 3.1 preview provider for official asynchronous video generation using text and inline image inputs.
+
+### Patch Changes
+
+- 46727a6: Align built-in OpenAI and Gemini adapters with current documented REST request contracts, refresh model metadata, and document compatibility boundaries.
+- Updated dependencies
+  - @miragari/ai-media-router-core@0.3.0
+  - @miragari/ai-media-router-client@0.3.0
+
 ## 0.2.4
 
 ### Patch Changes

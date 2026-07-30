@@ -10,6 +10,7 @@ import {
   type ModelDefinition,
   type PartialFailureMode,
   type ProviderRuntimeContext,
+  type ProviderRequestControl,
 } from "@miragari/ai-media-router-core"
 import { mapWithConcurrency } from "./concurrency.js"
 import type { NormalizedImageGenerationRequest } from "./normalize.js"
@@ -124,8 +125,9 @@ export async function cancelBatchJob(input: {
   job: GenerationJob
   resolveProvider: ResolveBatchProvider
   normalizeError: NormalizeRouterError
+  requestControl?: ProviderRequestControl
 }): Promise<void> {
-  const { job, resolveProvider, normalizeError } = input
+  const { job, resolveProvider, normalizeError, requestControl } = input
   const cancellable = (job.children ?? []).filter(
     (child) => child.status === "queued" || child.status === "running",
   )
@@ -152,7 +154,14 @@ export async function cancelBatchJob(input: {
             raw: child,
           })
         }
-        await runtime.plugin.driver.cancel({ ...runtime, job: child })
+        await runtime.plugin.driver.cancel({
+          ...runtime,
+          requestControl: {
+            ...(runtime.requestControl ?? {}),
+            ...requestControl,
+          },
+          job: child,
+        })
         return undefined
       } catch (error) {
         return normalizeBatchChildError(error, child, runtime, normalizeError)

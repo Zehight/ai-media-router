@@ -1,5 +1,6 @@
 export {
   defineHttpProvider,
+  redactSensitiveData,
 } from "./http.js"
 export type { HttpProviderDefinition } from "./http.js"
 export type {
@@ -9,6 +10,7 @@ export type {
   HttpOutputHelpers,
   HttpPollRequestSpec,
   HttpResponseParseInput,
+  HttpResponseMetadata,
 } from "./http.js"
 export {
   appendPromptFlags,
@@ -40,6 +42,7 @@ export {
   providerAsset,
   providerAssets,
   providerError,
+  requestedUsage,
   requestIntent,
   requestMediaType,
   requirePrompt,

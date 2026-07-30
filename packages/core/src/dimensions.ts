@@ -7,6 +7,8 @@ export type DimensionCapabilities = {
     sizeFormat?: "x" | "*"
     supportedSizes?: string[]
     resolutionTiers?: string[]
+    pixelMultiple?: number
+    strictPixelMultiple?: boolean
     maxWidth?: number
     maxHeight?: number
     minPixels?: number
@@ -142,13 +144,33 @@ export function resolveDimensions(
   const formattedDimensions =
     input.mediaType === "image" && !providerImageSize
       ? resolveFormattedDimensions(resolvedWidth, resolvedHeight, {
+          multiple: imageCapabilities?.pixelMultiple ?? 16,
           maxWidth: imageCapabilities?.maxWidth,
           maxHeight: imageCapabilities?.maxHeight,
+          minPixels: imageCapabilities?.minPixels,
+          maxPixels: imageCapabilities?.maxPixels,
+          minAspectRatio: imageCapabilities?.minAspectRatio,
+          maxAspectRatio: imageCapabilities?.maxAspectRatio,
+          provider: input.provider,
+          model: input.model,
         })
       : undefined
+  if (
+    mode === "strict" &&
+    imageCapabilities?.strictPixelMultiple === true &&
+    formattedDimensions &&
+    (formattedDimensions.fmtWidth !== resolvedWidth ||
+      formattedDimensions.fmtHeight !== resolvedHeight)
+  ) {
+    throwMediaRouterError(
+      "BAD_REQUEST",
+      `Requested image dimensions must be multiples of ${imageCapabilities?.pixelMultiple ?? 16}: ${input.width}x${input.height}`,
+      { provider: input.provider, model: input.model },
+    )
+  }
   const aspectRatio = nearestAspectRatio(resolvedWidth, resolvedHeight, supportedRatios)
 
-  if (mode === "strict") {
+  if (mode === "strict" && (input.mediaType === "video" || providerImageSize)) {
     const exact = Math.abs(Math.log(resolvedWidth / resolvedHeight / ratioValue(aspectRatio)))
     if (exact > 0.01) {
       throwMediaRouterError(
@@ -375,12 +397,29 @@ function resolveFormattedDimensions(
   width: number,
   height: number,
   options: {
+    multiple: number
     maxWidth?: number
     maxHeight?: number
+    minPixels?: number
+    maxPixels?: number
+    minAspectRatio?: number
+    maxAspectRatio?: number
+    provider: string
+    model: string
   },
 ): { fmtWidth?: number; fmtHeight?: number } | undefined {
-  const fmtWidth = alignToMultiple(width, 16, options.maxWidth)
-  const fmtHeight = alignToMultiple(height, 16, options.maxHeight)
+  const fmtWidth = alignToMultiple(width, options.multiple, options.maxWidth)
+  const fmtHeight = alignToMultiple(height, options.multiple, options.maxHeight)
+  const pixels = fmtWidth * fmtHeight
+  const aspectRatio = fmtWidth / fmtHeight
+  if (
+    (options.minPixels != null && pixels < options.minPixels) ||
+    (options.maxPixels != null && pixels > options.maxPixels) ||
+    (options.minAspectRatio != null && aspectRatio < options.minAspectRatio) ||
+    (options.maxAspectRatio != null && aspectRatio > options.maxAspectRatio)
+  ) {
+    throwUnsupportedImageDimensions(width, height, options)
+  }
   return { fmtWidth, fmtHeight }
 }
 
