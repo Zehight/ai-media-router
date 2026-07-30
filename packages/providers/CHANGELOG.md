@@ -1,5 +1,17 @@
 # @miragari/ai-media-router
 
+## 0.3.1
+
+### Patch Changes
+
+- Harden every built-in provider adapter with explicit production capability
+  contracts, safe transport-only HTTP paths, response raw-data redaction,
+  provider usage/request-ID mapping, strict unknown-state handling, and a
+  cross-provider contract test matrix.
+- Updated dependencies
+  - @miragari/ai-media-router-core@0.3.1
+  - @miragari/ai-media-router-client@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes

@@ -4,6 +4,18 @@ import type {
   ModelDefinition,
 } from "@miragari/ai-media-router-core"
 
+const production = {
+  idempotency: { supported: false },
+  cancellation: false,
+  usage: "requested",
+  outputUrlExpiry: "unknown",
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
+const asynchronousProduction = {
+  ...production,
+  cancellation: true,
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
 const qwenImage20Dimensions: DimensionCapabilities = {
   image: {
     sizeFormat: "*",
@@ -127,6 +139,7 @@ function qwenImage20Model(id: string): ModelDefinition {
       count: { supported: true, max: 6, strategy: "native" },
       maxImages: 3,
       supportsSeed: true,
+      production,
     },
   }
 }
@@ -143,6 +156,7 @@ function qwenImageMaxModel(id: string): ModelDefinition {
       dimensions: qwenImagePresetDimensions,
       count: { supported: true, max: 1, strategy: "native" },
       supportsSeed: true,
+      production,
     },
   }
 }
@@ -159,6 +173,7 @@ function qwenAsyncImageModel(id: string): ModelDefinition {
       dimensions: qwenImagePresetDimensions,
       count: { supported: true, max: 1, strategy: "native" },
       supportsSeed: true,
+      production: asynchronousProduction,
     },
   }
 }
@@ -181,6 +196,7 @@ function qwenEditModel(
       count: { supported: true, max: countMax, strategy: "native" },
       maxImages: 3,
       supportsSeed: true,
+      production,
     },
   }
 }
@@ -201,6 +217,7 @@ function wanVideoModel(id: string): ModelDefinition {
       maxVideos: 1,
       maxAudios: 1,
       supportsSeed: true,
+      production: asynchronousProduction,
     },
   }
 }

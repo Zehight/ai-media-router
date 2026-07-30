@@ -1,5 +1,12 @@
 import type { ModelDefinition } from "@miragari/ai-media-router-core"
 
+const production = {
+  idempotency: { supported: false },
+  cancellation: false,
+  usage: "requested",
+  outputUrlExpiry: "unknown",
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
 const imageAspectRatios = [
   "1:1",
   "2:3",
@@ -38,6 +45,7 @@ function imageModel(input: {
       },
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 14,
+      production,
     },
   }
 }

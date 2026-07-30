@@ -368,6 +368,7 @@ export function completedResult(input: {
   context: ProviderCreateContext
   assets: ProviderAssetInput[]
   usage?: GenerationUsage
+  providerRequestId?: string
   raw?: unknown
   providerRequest?: unknown
   allowEmptyResult?: boolean
@@ -387,6 +388,7 @@ export function completedResult(input: {
     jobId,
     requestId: input.context.requestId,
     idempotencyKey: input.context.idempotencyKey,
+    providerRequestId: input.providerRequestId,
     type: requestMediaType(input.context),
     provider: input.context.provider,
     providerId: input.context.providerId,
@@ -394,11 +396,11 @@ export function completedResult(input: {
     status: "succeeded",
     asset: assets[0],
     assets,
-    usage: input.usage,
-    raw: input.raw,
+    usage: sanitizeUsage(input.usage),
+    raw: sanitizeProviderData(input.raw),
     resolved: {
       dimensions: input.context.resolved.dimensions,
-      providerRequest: input.providerRequest,
+      providerRequest: sanitizeProviderData(input.providerRequest),
     },
     timings: {
       createdAt: completedAt,
@@ -411,6 +413,7 @@ export function completed(input: {
   context: ProviderCreateContext
   assets: ProviderAssetInput[]
   usage?: GenerationUsage
+  providerRequestId?: string
   raw?: unknown
   providerRequest?: unknown
   allowEmptyResult?: boolean
@@ -425,6 +428,7 @@ export function pendingJob(input: {
   status?: GenerationStatus
   raw?: unknown
   usage?: GenerationUsage
+  providerRequestId?: string
   pollAfterMs?: number
   providerRequest?: unknown
 }): ProviderCreateOutput {
@@ -440,20 +444,24 @@ export function pendingJob(input: {
       id: createId("mr_job"),
       requestId: input.context.requestId,
       idempotencyKey: input.context.idempotencyKey,
+      providerRequestId: input.providerRequestId,
       type: requestMediaType(input.context),
       provider: input.context.provider,
       providerId: input.context.providerId,
       model: input.context.request.model,
       status: input.status ?? "queued",
       providerJobId: input.providerJobId,
+      // Provider state is operational (for example, an opaque cursor used by
+      // the next poll), not debug output. Built-in adapters keep it free of
+      // credentials; do not redact it here or polling would become corrupt.
       providerState: input.providerState,
-      usage: input.usage,
-      raw: input.raw,
+      usage: sanitizeUsage(input.usage),
+      raw: sanitizeProviderData(input.raw),
       pollAfterMs: normalizePollAfterMs(input.pollAfterMs),
       createdAt: new Date().toISOString(),
       resolved: {
         dimensions: input.context.resolved.dimensions,
-        providerRequest: input.providerRequest,
+        providerRequest: sanitizeProviderData(input.providerRequest),
       },
     },
   }
@@ -466,6 +474,7 @@ export function pendingProviderJob(input: {
   status?: GenerationStatus
   raw?: unknown
   usage?: GenerationUsage
+  providerRequestId?: string
   pollAfterMs?: number
   providerRequest?: unknown
 }): ProviderCreateOutput {
@@ -499,6 +508,7 @@ export function polledJob(input: {
   assets?: ProviderAssetInput[]
   raw?: unknown
   usage?: GenerationUsage
+  providerRequestId?: string
   error?: GenerationJob["error"]
   providerState?: Record<string, unknown>
   allowEmptyResult?: boolean
@@ -563,7 +573,7 @@ export function polledJob(input: {
           jobId: input.context.job.id,
           requestId: input.context.job.requestId,
           idempotencyKey: input.context.job.idempotencyKey,
-          providerRequestId: input.context.job.providerRequestId,
+          providerRequestId: input.providerRequestId ?? input.context.job.providerRequestId,
           type: input.context.job.type,
           provider: input.context.job.provider,
           providerId: input.context.job.providerId,
@@ -571,8 +581,8 @@ export function polledJob(input: {
           status: "succeeded" as const,
           asset: assets[0],
           assets,
-          usage: input.usage ?? input.context.job.usage,
-          raw: input.raw,
+          usage: sanitizeUsage(input.usage ?? input.context.job.usage),
+          raw: sanitizeProviderData(input.raw),
           resolved: input.context.job.resolved,
           timings: {
             createdAt: input.context.job.createdAt ?? updatedAt,
@@ -586,12 +596,13 @@ export function polledJob(input: {
     status: input.status,
     result,
     error: jobError,
+    providerRequestId: input.providerRequestId ?? input.context.job.providerRequestId,
+    usage: sanitizeUsage(input.usage ?? input.context.job.usage),
+    raw: sanitizeProviderData(input.raw),
     providerState: mergeProviderState(
       input.context.job.providerState,
       input.providerState,
     ),
-    usage: input.usage ?? input.context.job.usage,
-    raw: input.raw,
     pollAfterMs:
       normalizePollAfterMs(input.pollAfterMs) ?? input.context.job.pollAfterMs,
     updatedAt,
@@ -639,11 +650,126 @@ export function requestedUsage(context: ProviderCreateContext): GenerationUsage 
   return usage
 }
 
+/**
+ * Maps metering only when an upstream payload actually reports it. This keeps
+ * a request-derived estimate distinguishable from a billable provider fact.
+ */
+export function providerUsage(payload: unknown): GenerationUsage | undefined {
+  const root = asRecord(payload)
+  const nested = asRecord(root?.usage) ?? asRecord(asRecord(root?.output)?.usage)
+  if (!nested) return undefined
+  const number = (...keys: string[]) => firstFiniteNumber(nested, keys)
+  const string = (...keys: string[]) => firstString(nested, keys)
+  const inputTokens = number("input_tokens", "inputTokens", "prompt_tokens", "promptTokens")
+  const outputTokens = number("output_tokens", "outputTokens", "completion_tokens", "completionTokens")
+  const imageCount = number("image_count", "imageCount", "images")
+  const videoSeconds = number("video_seconds", "videoSeconds", "duration_seconds", "durationSeconds")
+  const audioSeconds = number("audio_seconds", "audioSeconds")
+  const width = number("width")
+  const height = number("height")
+  const providerCost = number("provider_cost", "providerCost", "cost", "amount")
+  const billingReference = string("billing_reference", "billingReference", "request_id", "requestId")
+  if (
+    inputTokens == null && outputTokens == null && imageCount == null &&
+    videoSeconds == null && audioSeconds == null && width == null && height == null &&
+    providerCost == null && !billingReference
+  ) {
+    return undefined
+  }
+  return stripUndefined({
+    source: "provider" as const,
+    inputTokens,
+    outputTokens,
+    imageCount,
+    videoSeconds,
+    audioSeconds,
+    width,
+    height,
+    duration: videoSeconds ?? audioSeconds,
+    providerCost,
+    currency: string("currency"),
+    billingStatus: providerCost == null ? "unknown" : "final" as const,
+    billingReference,
+    raw: sanitizeProviderData(nested),
+  }) as GenerationUsage
+}
+
+/**
+ * Keep adapter output safe to put in a task record or audit log. Provider
+ * payloads frequently contain signed media URLs and some providers echo
+ * credentials in diagnostic fields.
+ */
+export function sanitizeProviderData(value: unknown): unknown {
+  return sanitizeValue(value, new WeakSet<object>())
+}
+
+function sanitizeUsage(usage: GenerationUsage | undefined): GenerationUsage | undefined {
+  if (!usage) return usage
+  return sanitizeProviderData(usage) as GenerationUsage
+}
+
+const SENSITIVE_PROVIDER_FIELD = /(?:authorization|api[_-]?key|token|secret|signature|password|access[_-]?key)/i
+
+function sanitizeValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === "string") return sanitizeProviderString(value)
+  if (value instanceof Error) return { name: value.name, message: sanitizeProviderString(value.message) }
+  if (!value || typeof value !== "object") return value
+  if (seen.has(value)) return "[Circular]"
+  seen.add(value)
+  if (Array.isArray(value)) return value.map((item) => sanitizeValue(item, seen))
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) {
+    return String(value)
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SENSITIVE_PROVIDER_FIELD.test(key) ? "[REDACTED]" : sanitizeValue(item, seen),
+    ]),
+  )
+}
+
+function sanitizeProviderString(value: string): string {
+  try {
+    const url = new URL(value)
+    for (const key of [...url.searchParams.keys()]) {
+      if (SENSITIVE_PROVIDER_FIELD.test(key)) url.searchParams.set(key, "[REDACTED]")
+    }
+    return url.toString()
+  } catch {
+    return value.replace(
+      /(\b(?:api[_-]?key|token|secret|signature|password|access[_-]?key)=)[^&#\s]*/gi,
+      "$1[REDACTED]",
+    )
+  }
+}
+
 function numericOption(options: Record<string, unknown>, key: string): number | undefined {
   const value = options[key]
   return typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
     : undefined
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+function firstFiniteNumber(value: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const candidate = value[key]
+    if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate
+  }
+  return undefined
+}
+
+function firstString(value: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const candidate = value[key]
+    if (typeof candidate === "string" && candidate) return candidate
+  }
+  return undefined
 }
 
 function stringOption(options: Record<string, unknown>, key: string): string | undefined {

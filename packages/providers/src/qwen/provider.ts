@@ -14,6 +14,7 @@ import {
   describeMediaInput,
   getImageInputs,
   mediaInputToInlineBase64,
+  providerUsage,
   requirePrompt,
   requestedUsage,
   unsupportedAction,
@@ -96,7 +97,8 @@ export const qwenProvider = defineHttpProvider<QwenResponse>({
               )
             : "queued",
           raw: response,
-          usage: requestedUsage(context),
+          usage: providerUsage(response) ?? requestedUsage(context),
+          providerRequestId: response.request_id,
           pollAfterMs: 10_000,
         })
       }
@@ -105,7 +107,8 @@ export const qwenProvider = defineHttpProvider<QwenResponse>({
         context,
         assets: qwenAssets(response, "image"),
         raw: response,
-        usage: requestedUsage(context),
+        usage: providerUsage(response) ?? requestedUsage(context),
+        providerRequestId: response.request_id,
       })
     },
   },
@@ -128,7 +131,15 @@ export const qwenProvider = defineHttpProvider<QwenResponse>({
             ? qwenJobError(response, context.job.provider, context.job.model)
             : undefined,
         raw: response,
+        usage: providerUsage(response),
+        providerRequestId: response.request_id,
       })
+    },
+  },
+  cancel: {
+    request: {
+      method: "POST",
+      path: (context) => `/tasks/${context.job.providerJobId}/cancel`,
     },
   },
 })

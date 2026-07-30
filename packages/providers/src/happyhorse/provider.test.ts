@@ -115,6 +115,31 @@ describe("happyhorseProvider", () => {
     }
   })
 
+  it("fails closed on unknown upstream task states", async () => {
+    const harness = createProviderHarness({
+      plugin: happyhorseProvider,
+      provider: "happyhorseProxy",
+      responses: [
+        jsonResponse({ request_id: "req_unknown" }),
+        jsonResponse({ request_id: "req_unknown", status: "NEW_FUTURE_STATE" }),
+      ],
+    })
+    const create = await happyhorseProvider.driver.create(
+      harness.createContext({
+        provider: "happyhorseProxy",
+        model: "happy-horse",
+        type: "video",
+        input: { prompt: "test" },
+      }),
+    )
+    if (create.kind !== "pending") throw new Error("expected pending job")
+    await expect(happyhorseProvider.driver.poll?.(harness.pollContext(create.job))).rejects.toMatchObject({
+      code: "PROVIDER_ERROR",
+      message: "Unknown HappyHorse task status: NEW_FUTURE_STATE",
+    })
+    harness.expectAllResponsesUsed()
+  })
+
   it("maps single and multiple images through reference-to-video", async () => {
     const imageHarness = createProviderHarness({
       plugin: happyhorseProvider,

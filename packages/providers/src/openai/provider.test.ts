@@ -271,9 +271,9 @@ describe("openaiProvider", () => {
 
       await openaiProvider.driver.cancel?.(harness.cancelContext(create.job))
       expect(harness.calls[2]?.url).toBe(
-        "https://api.openai.com/v1/videos/vid_1/cancel",
+        "https://api.openai.com/v1/videos/vid_1",
       )
-      expect(harness.calls[2]?.init.method).toBe("POST")
+      expect(harness.calls[2]?.init.method).toBe("DELETE")
       harness.expectAllResponsesUsed()
     }
   })

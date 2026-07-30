@@ -1,10 +1,10 @@
 import {
-  authHeaders,
   completed,
   defineHttpProvider,
   pendingProviderJob,
   pendingStatus,
   polledJob,
+  requestBytes,
   stripUndefined,
 } from "../http.js"
 import {
@@ -12,6 +12,7 @@ import {
   collectMediaInputs,
   describeMediaInput,
   mediaInputToInlineBase64,
+  providerUsage,
   requirePrompt,
   requestedUsage,
   unsupportedAction,
@@ -70,7 +71,7 @@ export const googleVeoProvider = defineHttpProvider<GoogleVeoOperation>({
         providerJobId: response.name,
         status: pendingStatus(undefined, "queued"),
         raw: response,
-        usage: requestedUsage(context),
+        usage: providerUsage(response) ?? requestedUsage(context),
         pollAfterMs: 10_000,
       }),
   },
@@ -85,6 +86,7 @@ export const googleVeoProvider = defineHttpProvider<GoogleVeoOperation>({
           context,
           status: "running",
           raw: response,
+          usage: providerUsage(response),
           pollAfterMs: 10_000,
         })
       }
@@ -94,6 +96,7 @@ export const googleVeoProvider = defineHttpProvider<GoogleVeoOperation>({
           status: "failed",
           error: veoJobError(response, context.job.provider, context.job.model),
           raw: response,
+          usage: providerUsage(response),
         })
       }
 
@@ -103,6 +106,7 @@ export const googleVeoProvider = defineHttpProvider<GoogleVeoOperation>({
         status: "succeeded",
         assets,
         raw: response,
+        usage: providerUsage(response),
       })
     },
   },
@@ -233,23 +237,14 @@ async function downloadVeoVideos(
           raw: response,
         })
       }
-      const download = await context.fetch(uri, {
-        headers: authHeaders(context),
+      const download = await requestBytes(context, {
+        method: "GET",
+        path: uri,
       })
-      if (!download.ok) {
-        throw createMediaRouterError(
-          "PROVIDER_ERROR",
-          `Failed to download Veo video (${download.status} ${download.statusText})`,
-          {
-            provider: context.job.provider,
-            model: context.job.model,
-          },
-        )
-      }
       return {
         type: "video" as const,
-        base64: arrayBufferToBase64(await download.arrayBuffer()),
-        mimeType: sample.video?.mimeType ?? download.headers.get("content-type") ?? "video/mp4",
+        base64: arrayBufferToBase64(download.data),
+        mimeType: sample.video?.mimeType ?? download.metadata.contentType ?? "video/mp4",
       }
     }),
   )

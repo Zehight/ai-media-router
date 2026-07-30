@@ -1,5 +1,12 @@
 # @miragari/ai-media-router-client
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @miragari/ai-media-router-core@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes

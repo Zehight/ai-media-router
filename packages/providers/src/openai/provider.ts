@@ -12,7 +12,7 @@ import {
   pendingProviderJob,
   pendingStatus,
   polledJob,
-  providerUrl,
+  requestBytes,
   stripUndefined,
 } from "../http.js"
 import {
@@ -23,6 +23,7 @@ import {
   describeMediaInput,
   isVideoRequest,
   mediaInputToInlineBase64,
+  providerUsage,
   requirePrompt,
   requestedUsage,
   unsupportedAction,
@@ -122,7 +123,7 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
             ? pendingStatus(helpers.statusFrom(video.status, { context }), "running")
             : "queued",
           raw: response,
-          usage: requestedUsage(context),
+          usage: providerUsage(response) ?? requestedUsage(context),
           pollAfterMs: 5000,
         })
       }
@@ -132,7 +133,7 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
         context,
         assets: assetsFromImageData(image.data, context),
         raw: response,
-        usage: requestedUsage(context),
+        usage: providerUsage(response) ?? requestedUsage(context),
       })
     },
   },
@@ -160,13 +161,14 @@ export const openaiProvider = defineHttpProvider<OpenAIResponse, OpenAIVideoResp
             ? openaiJobError(response, context.job.provider, context.job.model)
             : undefined,
         raw: response,
+        usage: providerUsage(response),
       })
     },
   },
   cancel: {
     request: {
-      method: "POST",
-      path: (context) => `/videos/${context.job.providerJobId}/cancel`,
+      method: "DELETE",
+      path: (context) => `/videos/${context.job.providerJobId}`,
     },
   },
 })
@@ -246,18 +248,15 @@ function hasImageEditInputs(context: ProviderCreateContext): boolean {
 }
 
 async function downloadVideoContent(context: ProviderPollContext) {
-  const url = providerUrl(context, `/videos/${context.job.providerJobId}/content`)
-  const response = await context.fetch(url, {
+  const response = await requestBytes(context, {
     method: "GET",
-    headers: authHeaders(context),
+    path: `/videos/${context.job.providerJobId}/content`,
   })
-  if (!response.ok) return undefined
-  const contentType = response.headers.get("content-type") ?? "video/mp4"
   return [
     {
       type: "video" as const,
-      base64: arrayBufferToBase64(await response.arrayBuffer()),
-      mimeType: contentType,
+      base64: arrayBufferToBase64(response.data),
+      mimeType: response.metadata.contentType ?? "video/mp4",
     },
   ]
 }

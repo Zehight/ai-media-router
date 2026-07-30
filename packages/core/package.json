@@ -1,6 +1,6 @@
 {
   "name": "@miragari/ai-media-router-core",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Shared protocol, validation, dimensions, and provider contracts for AI Media Router.",
   "type": "module",
   "main": "./dist/index.js",

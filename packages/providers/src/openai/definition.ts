@@ -1,5 +1,17 @@
 import type { GenerationStatus, ModelDefinition } from "@miragari/ai-media-router-core"
 
+const synchronousProduction = {
+  idempotency: { supported: false },
+  cancellation: false,
+  usage: "requested",
+  outputUrlExpiry: "unknown",
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
+const asynchronousProduction = {
+  ...synchronousProduction,
+  cancellation: true,
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
 const gptImageCapabilities: NonNullable<ModelDefinition["capabilities"]> = {
   actions: {
     generate: {
@@ -23,6 +35,7 @@ const gptImageCapabilities: NonNullable<ModelDefinition["capabilities"]> = {
   },
   count: { supported: true, max: 10, strategy: "native" },
   maxImages: 16,
+  production: synchronousProduction,
 }
 
 const gptImage2Capabilities: NonNullable<ModelDefinition["capabilities"]> = {
@@ -44,6 +57,7 @@ const gptImage2Capabilities: NonNullable<ModelDefinition["capabilities"]> = {
   },
   count: { supported: true, max: 10, strategy: "native" },
   maxImages: 16,
+  production: synchronousProduction,
 }
 
 const soraCapabilities: NonNullable<ModelDefinition["capabilities"]> = {
@@ -60,6 +74,7 @@ const soraCapabilities: NonNullable<ModelDefinition["capabilities"]> = {
     },
   },
   durations: [4, 8, 12],
+  production: asynchronousProduction,
 }
 
 export const openaiModels: Record<string, ModelDefinition> = {

@@ -1,5 +1,12 @@
 import type { DimensionCapabilities, ModelDefinition } from "@miragari/ai-media-router-core"
 
+const production = {
+  idempotency: { supported: false },
+  cancellation: true,
+  usage: "requested",
+  outputUrlExpiry: "unknown",
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
 const videoDimensions: DimensionCapabilities = {
   aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
   video: { resolutions: ["720p", "1080p"] },
@@ -60,6 +67,7 @@ export const happyhorseModels: Record<string, ModelDefinition> = {
       maxImages: 9,
       maxVideos: 1,
       supportsSeed: true,
+      production,
     },
   },
 }

@@ -1,6 +1,7 @@
 import {
   createMediaRouterError,
   defineProvider,
+  normalizeMediaRouterError,
   type GenerationJob,
   type MediaInput,
   type MediaRouterError,
@@ -13,6 +14,7 @@ import {
   collectMediaInputs,
   describeMediaInput,
   mediaInputToInlineBase64,
+  providerUsage,
   requirePrompt,
   requestedUsage,
   unsupportedAction,
@@ -21,6 +23,7 @@ import {
 import {
   pendingProviderJob,
   polledJob,
+  requestJson,
   stripUndefined,
 } from "../http.js"
 import {
@@ -58,9 +61,6 @@ type FalResultResponse = {
 
 type HappyHorseProviderState = {
   endpoint?: HappyHorseEndpoint
-  responseUrl?: string
-  statusUrl?: string
-  cancelUrl?: string
 }
 
 type HappyHorseEndpoint =
@@ -93,13 +93,11 @@ export const happyhorseProvider = defineProvider({
         providerJobId: response.request_id,
         providerState: {
           endpoint,
-          responseUrl: response.response_url,
-          statusUrl: response.status_url,
-          cancelUrl: response.cancel_url,
         },
         status: "queued",
         raw: response,
-        usage: requestedUsage(context),
+        usage: providerUsage(response) ?? requestedUsage(context),
+        providerRequestId: response.request_id,
         pollAfterMs: 5000,
       })
     },
@@ -107,7 +105,7 @@ export const happyhorseProvider = defineProvider({
       const state = context.job.providerState as HappyHorseProviderState | undefined
       const status = await falJson<FalStatusResponse>(
         context,
-        state?.statusUrl ?? falRequestUrl(context, state?.endpoint, "status"),
+        falRequestUrl(context, state?.endpoint, "status"),
         { method: "GET" },
       )
 
@@ -117,20 +115,46 @@ export const happyhorseProvider = defineProvider({
           status: "failed",
           error: falJobError(status, context.job.provider, context.job.model),
           raw: status,
+          usage: providerUsage(status),
+          providerRequestId: status.request_id,
         })
       }
 
-      if (status.status !== "COMPLETED") {
+      if (status.status === "IN_QUEUE" || status.status === "IN_PROGRESS") {
         return polledJob({
           context,
           status: status.status === "IN_PROGRESS" ? "running" : "queued",
           raw: status,
+          usage: providerUsage(status),
+          providerRequestId: status.request_id,
         })
+      }
+
+      if (status.status === "CANCELED" || status.status === "CANCELLED") {
+        return polledJob({
+          context,
+          status: "cancelled",
+          raw: status,
+          usage: providerUsage(status),
+          providerRequestId: status.request_id,
+        })
+      }
+
+      if (status.status !== "COMPLETED") {
+        throw createMediaRouterError(
+          "PROVIDER_ERROR",
+          `Unknown HappyHorse task status: ${status.status ?? "missing"}`,
+          {
+            provider: context.job.provider,
+            model: context.job.model,
+            raw: status,
+          },
+        )
       }
 
       const result = await falJson<FalResultResponse>(
         context,
-        status.response_url ?? state?.responseUrl ?? falRequestUrl(context, state?.endpoint, "response"),
+        falRequestUrl(context, state?.endpoint, "response"),
         { method: "GET" },
       )
       return polledJob({
@@ -138,13 +162,15 @@ export const happyhorseProvider = defineProvider({
         status: "succeeded",
         assets: falVideoAssets(result),
         raw: result,
+        usage: providerUsage(result),
+        providerRequestId: status.request_id,
       })
     },
     async cancel(context) {
       const state = context.job.providerState as HappyHorseProviderState | undefined
       await falJson<unknown>(
         context,
-        state?.cancelUrl ?? falRequestUrl(context, state?.endpoint, "cancel"),
+        falRequestUrl(context, state?.endpoint, "cancel"),
         { method: "PUT" },
       )
     },
@@ -321,26 +347,12 @@ async function falJson<T>(
   url: string,
   init: { method: "GET" | "POST" | "PUT"; body?: unknown },
 ): Promise<T> {
-  const response = await context.fetch(url, {
+  return requestJson<T>(context, {
     method: init.method,
-    headers: {
-      ...falAuthHeaders(context),
-      ...(init.body == null ? {} : { "Content-Type": "application/json" }),
-    },
-    body: init.body == null ? undefined : JSON.stringify(init.body),
+    path: url,
+    body: () => init.body,
+    headers: () => falAuthHeaders(context),
   })
-  const text = await response.text()
-  const raw = text.trim() ? JSON.parse(text) : {}
-  if (!response.ok) {
-    const message = falErrorMessage(raw) ?? `Provider request failed with status ${response.status}`
-    throw createMediaRouterError(response.status === 401 || response.status === 403 ? "AUTH_ERROR" : "PROVIDER_ERROR", message, {
-      provider: context.provider,
-      statusCode: response.status,
-      raw,
-      retryable: response.status === 429 || response.status >= 500,
-    })
-  }
-  return raw as T
 }
 
 function falAuthHeaders(
@@ -365,9 +377,8 @@ function falJobError(
 }
 
 function falError(error: unknown, provider: string, model?: string): MediaRouterError {
-  if (error && typeof error === "object" && "__mediaRouterError" in error) {
-    return error as unknown as MediaRouterError
-  }
+  const normalized = normalizeMediaRouterError(error, { provider, model: model ?? "unknown" })
+  if (normalized) return normalized
   return createMediaRouterError("PROVIDER_ERROR", "HappyHorse provider error", {
     provider,
     model,

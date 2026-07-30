@@ -132,6 +132,10 @@ content type when one is safe to infer.
 - Provider outputs should be built with toolkit helpers such as `completed`,
   `pendingProviderJob`, and `polledJob`. Those helpers are provider-facade
   contracts, not HTTP-only utilities.
+- Every built-in model must declare `capabilities.production`. It is the
+  machine-readable adapter contract for upstream idempotency, cancellation,
+  usage provenance, and output URL expiry; never claim a provider feature
+  unless the facade actually implements it.
 
 ## Implementation Flow
 
@@ -359,6 +363,10 @@ Provider plugins and model definitions expose metadata plus coarse constraints:
   model.
 - `maxImages`, `maxVideos`, `maxAudios`, `durations`, `fps`, and
   `supportsSeed` should be set whenever the provider documents those limits.
+- `capabilities.production` must state whether upstream idempotency is
+  documented (and its header/body field when it is), whether cancellation is
+  implemented, whether `usage` is provider-reported or request-derived, and
+  whether output URL expiry is supplied by the provider response.
 
 Capabilities do not choose provider endpoints. They support docs, UI display,
 basic validation, and provider conformance tests.
@@ -565,6 +573,15 @@ jobs can be persisted and resumed. `polledJob()` shallow-merges new
 - safety/content-policy messages -> `CONTENT_REJECTED`
 - region/location messages -> `REGION_RESTRICTED`
 
+All requests made through the HTTP helpers honor `request.timeoutMs` and an
+`AbortSignal`, return the router `requestId`, extract upstream request IDs and
+`Retry-After`, and redact credentials/signed URL parameters from error
+diagnostics. A lost create response becomes `SUBMISSION_UNKNOWN`; adapters do
+not automatically replay a create because the upstream may already have
+created and billed the job. Forward `idempotencyKey` only when the upstream API
+documents an idempotency field, and record the provider task/request IDs so the
+application can recover safely.
+
 ## Cancellation
 
 ```ts
@@ -631,9 +648,11 @@ const harness = createProviderHarness({
 harness.expectFetchCount(2)
 ```
 
-At minimum, cover create URL/body/headers, result asset mapping, async poll
-mapping, terminal failure mapping, HTTP error mapping, unexpected or missing
-provider status, and cancellation when the provider supports it.
+At minimum, cover create URL/body/headers, result asset and usage mapping,
+preflight validation, `429`, transient `5xx`, timeout/abort,
+unexpected or missing provider status, async poll mapping, and cancellation
+when the provider supports it. Built-in adapters are also covered by the
+shared production contract matrix.
 
 ## PR Checklist
 

@@ -79,6 +79,12 @@ describe("qwenProvider", () => {
         url: "https://dashscope-result.example.com/image.png",
         mimeType: "image/png",
       })
+      expect(output.result.usage).toMatchObject({
+        source: "provider",
+        width: 1040,
+        height: 1024,
+        imageCount: 1,
+      })
     }
     expect(harness.calls[0]?.url).toBe(
       "https://workspace.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
@@ -284,6 +290,7 @@ describe("qwenProvider", () => {
             results: [{ url: "https://dashscope-result.example.com/async.png" }],
           },
         }),
+        jsonResponse({ output: { task_id: "task_1", task_status: "CANCELED" } }),
       ],
     })
 
@@ -322,6 +329,11 @@ describe("qwenProvider", () => {
         type: "image",
         url: "https://dashscope-result.example.com/async.png",
       })
+      await qwenProvider.driver.cancel?.(harness.cancelContext(create.job))
+      expect(harness.calls[2]?.url).toBe(
+        "https://dashscope.aliyuncs.com/api/v1/tasks/task_1/cancel",
+      )
+      expect(harness.calls[2]?.init.method).toBe("POST")
       harness.expectAllResponsesUsed()
     }
   })

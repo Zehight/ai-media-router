@@ -17,9 +17,11 @@ import {
   polledJob,
   providerAsset,
   providerAssets,
+  providerUsage,
   requirePrompt,
   requestIntent,
   requestedUsage,
+  sanitizeProviderData,
 } from "./toolkit.js"
 
 describe("provider toolkit", () => {
@@ -60,6 +62,28 @@ describe("provider toolkit", () => {
       billingStatus: "unknown",
     })
     expect(usage.providerCost).toBeUndefined()
+  })
+
+  it("maps provider-reported usage without fabricating a cost", () => {
+    expect(
+      providerUsage({
+        usage: {
+          input_tokens: 12,
+          output_tokens: 34,
+          video_seconds: 8,
+          currency: "USD",
+        },
+      }),
+    ).toMatchObject({
+      source: "provider",
+      inputTokens: 12,
+      outputTokens: 34,
+      videoSeconds: 8,
+      duration: 8,
+      currency: "USD",
+      billingStatus: "unknown",
+    })
+    expect(providerUsage({ usage: { note: "not metering" } })).toBeUndefined()
   })
   it("collects image inputs in provider-friendly order", () => {
     const request = {
@@ -356,6 +380,35 @@ describe("provider toolkit", () => {
         assets: [{ type: "image", base64: "YWJj" }],
       },
     })
+  })
+
+  it("redacts secrets from normalized raw payloads and preserves correlation ids", () => {
+    const context = baseContext()
+    const done = completed({
+      context,
+      providerRequestId: "upstream_request_1",
+      assets: ["https://cdn.example.com/a.png?signature=secret"],
+      raw: {
+        apiKey: "secret",
+        nested: { url: "https://cdn.example.com/a.png?token=secret" },
+      },
+      providerRequest: { Authorization: "Bearer secret" },
+    })
+
+    expect(done).toMatchObject({
+      kind: "completed",
+      result: {
+        providerRequestId: "upstream_request_1",
+        raw: {
+          apiKey: "[REDACTED]",
+          nested: { url: "https://cdn.example.com/a.png?token=%5BREDACTED%5D" },
+        },
+        resolved: { providerRequest: { Authorization: "[REDACTED]" } },
+      },
+    })
+    expect(sanitizeProviderData("https://cdn.example.com/a.png?signature=secret")).toBe(
+      "https://cdn.example.com/a.png?signature=%5BREDACTED%5D",
+    )
   })
 })
 

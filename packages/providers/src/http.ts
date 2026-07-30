@@ -44,13 +44,16 @@ type HttpRuntimeContext =
   | ProviderCancelContext
 
 export type HttpRequestSpec<TContext> = {
-  method?: "GET" | "POST" | "DELETE"
+  method?: "GET" | "POST" | "PUT" | "DELETE"
   path: string | ((context: TContext) => string)
   body?: (context: TContext) => unknown
   query?: (context: TContext) => Record<string, string | number | boolean | undefined>
   headers?: (context: TContext) => Record<string, string | undefined>
   /** Provider-specific header used to forward a caller-supplied idempotency key. */
   idempotencyKeyHeader?: string
+  /** Provider-specific top-level JSON body field used for an idempotency key. */
+  idempotencyKeyBodyField?: string
+  responseType?: "json" | "text" | "arrayBuffer"
   contentType?: string | false
   serializeBody?: (
     input: BodySerializationInput<TContext>,
@@ -77,6 +80,12 @@ export type HttpResponseMetadata = {
   statusCode: number
   providerRequestId?: string
   retryAfterMs?: number
+  contentType?: string
+}
+
+export type HttpTransportResponse<T> = {
+  data: T
+  metadata: HttpResponseMetadata
 }
 
 const SENSITIVE_FIELD = /(?:authorization|api[_-]?key|token|secret|signature|password|access[_-]?key)/i
@@ -227,6 +236,7 @@ function contextModel(
 }
 
 export function providerUrl(context: ProviderRuntimeContext, path: string): URL {
+  if (/^https?:\/\//i.test(path)) return new URL(path)
   const base = context.config.baseURL || context.plugin.baseURL
   if (!base) {
     throw new Error(`Provider ${context.provider} is missing baseURL`)
@@ -276,13 +286,13 @@ export async function request<
   return (await requestWithMetadata<T, TContext>(context, spec)).data
 }
 
-async function requestWithMetadata<
+export async function requestWithMetadata<
   T,
   TContext extends HttpRuntimeContext = HttpRuntimeContext,
 >(
   context: TContext,
   spec: HttpRequestSpec<TContext>,
-): Promise<{ data: T; metadata: HttpResponseMetadata }> {
+): Promise<HttpTransportResponse<T>> {
   const path = typeof spec.path === "function" ? spec.path(context) : spec.path
   const url = applyAuthToUrl(context, providerUrl(context, path))
   const query = spec.query?.(context)
@@ -290,7 +300,7 @@ async function requestWithMetadata<
     if (value != null) url.searchParams.set(key, String(value))
   }
 
-  const body = spec.body?.(context)
+  const body = applyIdempotencyToBody(spec.body?.(context), context, spec)
   const method = spec.method ?? (body == null ? "GET" : "POST")
   const serializedBody = await serializeRequestBody({ body, context }, spec)
   const contentType =
@@ -321,6 +331,18 @@ async function requestWithMetadata<
   }
 }
 
+export async function requestBytes<
+  TContext extends HttpRuntimeContext = HttpRuntimeContext,
+>(
+  context: TContext,
+  spec: Omit<HttpRequestSpec<TContext>, "responseType" | "parseResponse">,
+): Promise<HttpTransportResponse<ArrayBuffer>> {
+  return requestWithMetadata<ArrayBuffer, TContext>(context, {
+    ...spec,
+    responseType: "arrayBuffer",
+  })
+}
+
 async function parseHttpResponse<
   T,
   TContext extends HttpRuntimeContext = HttpRuntimeContext,
@@ -328,11 +350,11 @@ async function parseHttpResponse<
   response: Response,
   context: TContext,
   spec: HttpRequestSpec<TContext>,
-): Promise<{ data: T; metadata: HttpResponseMetadata }> {
-  const text = await response.text()
-  const input = { response, text, context }
+): Promise<HttpTransportResponse<T>> {
   const metadata = responseMetadata(response)
   if (!response.ok) {
+    const text = await response.text()
+    const input = { response, text, context }
     const raw = spec.parseError
       ? await parseWithFallback(() => spec.parseError?.(input), text)
       : parseJsonTextSafe(text)
@@ -349,6 +371,12 @@ async function parseHttpResponse<
       raw: redactSensitiveData(raw),
     })
   }
+  if (spec.responseType === "arrayBuffer") {
+    return { data: await response.arrayBuffer() as T, metadata }
+  }
+  const text = await response.text()
+  if (spec.responseType === "text") return { data: text as T, metadata }
+  const input = { response, text, context }
   if (spec.parseResponse) {
     return {
       data: await spec.parseResponse(input) as T,
@@ -427,10 +455,27 @@ function idempotencyHeader<TContext extends HttpRuntimeContext>(
   context: TContext,
   spec: HttpRequestSpec<TContext>,
 ): Record<string, string> {
-  if (!("request" in context) || !context.idempotencyKey || !spec.idempotencyKeyHeader) {
+  const header = spec.idempotencyKeyHeader
+  if (!("request" in context) || !context.idempotencyKey || !header) {
     return {}
   }
-  return { [spec.idempotencyKeyHeader]: context.idempotencyKey }
+  return { [header]: context.idempotencyKey }
+}
+
+function applyIdempotencyToBody<TContext extends HttpRuntimeContext>(
+  body: unknown,
+  context: TContext,
+  spec: HttpRequestSpec<TContext>,
+): unknown {
+  if (
+    !("request" in context) ||
+    !context.idempotencyKey ||
+    !spec.idempotencyKeyBodyField ||
+    !isRecord(body)
+  ) {
+    return body
+  }
+  return { ...body, [spec.idempotencyKeyBodyField]: context.idempotencyKey }
 }
 
 function responseMetadata(response: Response): HttpResponseMetadata {
@@ -438,7 +483,12 @@ function responseMetadata(response: Response): HttpResponseMetadata {
     statusCode: response.status,
     providerRequestId: providerRequestIdFromHeaders(response.headers),
     retryAfterMs: retryAfterMs(response.headers.get("retry-after")),
+    contentType: response.headers.get("content-type") ?? undefined,
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value)
 }
 
 function providerRequestIdFromHeaders(headers: Headers): string | undefined {

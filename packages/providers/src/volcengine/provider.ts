@@ -16,6 +16,7 @@ import {
   getImageInputs,
   isVideoRequest,
   mediaInputToInlineBase64,
+  providerUsage,
   requirePrompt,
   requestedUsage,
   unsupportedAction,
@@ -149,7 +150,7 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
             ? pendingStatus(helpers.statusFrom(task.status, { context }), "running")
             : "queued",
           raw: response,
-          usage: requestedUsage(context),
+          usage: providerUsage(response) ?? requestedUsage(context),
           pollAfterMs: 5000,
         })
       }
@@ -159,7 +160,7 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
         context,
         assets: assetsFromImageData(image.data, context),
         raw: response,
-        usage: requestedUsage(context),
+        usage: providerUsage(response) ?? requestedUsage(context),
       })
     },
   },
@@ -188,6 +189,7 @@ export const volcengineProvider = defineHttpProvider<ArkResponse, ArkTaskRespons
             ? arkJobError(response, context.job.provider, context.job.model)
             : undefined,
         raw: response,
+        usage: providerUsage(response),
       })
     },
   },

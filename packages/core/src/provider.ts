@@ -4,6 +4,7 @@ import type {
   GenerationRequest,
   GenerationResult,
   GenerationStatus,
+  GenerationUsage,
   MediaRouterError,
   MediaType,
   ResolvedDimensions,
@@ -27,6 +28,27 @@ export type CountCapability = {
   supported: boolean
   max?: number
   strategy?: "native" | "split"
+}
+
+/**
+ * Explicit operational guarantees made by a provider facade. These describe
+ * adapter behaviour, not product billing policy: callers still own durable
+ * deduplication, ledger writes, and retry decisions after an unknown submit.
+ */
+export type ProductionAdapterCapabilities = {
+  idempotency: {
+    /** Whether the upstream API has a documented idempotency primitive. */
+    supported: boolean
+    /** Where a supported caller key is forwarded. */
+    transport?: "header" | "body"
+    field?: string
+  }
+  /** Whether the facade exposes an upstream cancellation request. */
+  cancellation: boolean
+  /** Whether usage is provider-reported, request-derived, or unavailable. */
+  usage: NonNullable<GenerationUsage["source"]> | "unknown"
+  /** Whether output URL expiry is supplied by the upstream response. */
+  outputUrlExpiry: "provider" | "unknown"
 }
 
 export type ModelDefinition = {
@@ -55,6 +77,7 @@ export type ModelDefinition = {
     durations?: number[]
     fps?: number[]
     supportsSeed?: boolean
+    production?: ProductionAdapterCapabilities
   }
 }
 

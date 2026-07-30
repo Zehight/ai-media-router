@@ -1,5 +1,12 @@
 import type { GenerationStatus, ModelDefinition } from "@miragari/ai-media-router-core"
 
+const production = {
+  idempotency: { supported: false },
+  cancellation: false,
+  usage: "requested",
+  outputUrlExpiry: "unknown",
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
 const videoActions = {
   generate: {
     description: "Generate an eight-second Veo video from prompt text.",
@@ -42,6 +49,7 @@ function veoModel(input: {
       },
       durations: [4, 6, 8],
       maxImages: input.supportsReferenceImages ? 5 : 2,
+      production,
     },
   }
 }

@@ -7,6 +7,7 @@ import {
   describeMediaInput,
   getImageInputs,
   mediaInputToInlineBase64,
+  providerUsage,
   requirePrompt,
   requestedUsage,
   unsupportedAction,
@@ -84,7 +85,7 @@ export const googleProvider = defineHttpProvider<GoogleResponse>({
           mimeType: part.mime_type,
         })),
         raw: response,
-        usage: requestedUsage(context),
+        usage: providerUsage(response) ?? requestedUsage(context),
       })
     },
   },

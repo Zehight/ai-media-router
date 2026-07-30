@@ -1,5 +1,12 @@
 import type { DimensionCapabilities, GenerationStatus, ModelDefinition } from "@miragari/ai-media-router-core"
 
+const production = {
+  idempotency: { supported: false },
+  cancellation: false,
+  usage: "requested",
+  outputUrlExpiry: "unknown",
+} satisfies NonNullable<ModelDefinition["capabilities"]>["production"]
+
 const seedreamPixelDimensions: DimensionCapabilities = {
   image: {
     sizeFormat: "x",
@@ -43,6 +50,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
       dimensions: seedreamPixelDimensions,
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 1,
+      production,
     },
   },
   "doubao-seedream-5-0-260128": {
@@ -63,6 +71,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
       dimensions: seedreamPixelDimensions,
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 1,
+      production,
     },
   },
   "doubao-seedream-5-0-lite-260128": {
@@ -83,6 +92,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
       dimensions: seedreamPixelDimensions,
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 1,
+      production,
     },
   },
   "doubao-seedream-5-0-pro-260628": {
@@ -103,6 +113,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
       dimensions: seedreamProPixelDimensions,
       count: { supported: false, max: 1, strategy: "split" },
       maxImages: 1,
+      production,
     },
   },
   "doubao-seedance-2-0-260128": {
@@ -140,6 +151,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
       maxVideos: 3,
       maxAudios: 3,
       supportsSeed: true,
+      production,
     },
   },
   "doubao-seedance-2-0-fast-260128": {
@@ -177,6 +189,7 @@ export const volcengineModels: Record<string, ModelDefinition> = {
       maxVideos: 3,
       maxAudios: 3,
       supportsSeed: true,
+      production,
     },
   },
 }
